@@ -1,0 +1,239 @@
+using System;
+using PrecisionRange.Common;
+using PrecisionRange.Domain.Geometry;
+using PrecisionRange.Domain.Session;
+using PrecisionRange.Domain.Shots;
+using PrecisionRange.Presentation;
+using PrecisionRange.Shooting;
+using UnityEngine;
+
+namespace PrecisionRange.App
+{
+    /// <summary>Scene objects the controller drives. Grouped so the constructor stays readable.</summary>
+    public sealed class RangeSceneViews
+    {
+        public CameraRig CameraRig;
+        public RifleView Rifle;
+        public SessionHudView Hud;
+        public CrosshairView Crosshair;
+        public ScopeOverlayView ScopeOverlay;
+        public TrajectoryView Trajectories;
+        public ImpactMarkerView ImpactMarkers;
+        public ConfirmDialogView ConfirmDialog;
+    }
+
+    /// <summary>
+    /// Connects the session rules to the scene: turns control requests and mouse input into recorder calls,
+    /// and recorder events into visuals. It holds no session data of its own; <see cref="SessionRecorder"/> does.
+    /// </summary>
+    public sealed class RangeSessionController : IDisposable
+    {
+        private readonly SessionRecorder _recorder;
+        private readonly ShotResolver _resolver;
+        private readonly TargetPlane _targetPlane;
+        private readonly ShooterInput _input;
+        private readonly RangeSceneViews _views;
+
+        public RangeSessionController(
+            SessionRecorder recorder,
+            ShotResolver resolver,
+            TargetPlane targetPlane,
+            ShooterInput input,
+            RangeSceneViews views)
+        {
+            _recorder = recorder ?? throw new ArgumentNullException(nameof(recorder));
+            _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
+            _targetPlane = targetPlane ?? throw new ArgumentNullException(nameof(targetPlane));
+            _input = input ?? throw new ArgumentNullException(nameof(input));
+            _views = views ?? throw new ArgumentNullException(nameof(views));
+
+            _recorder.StateChanged += OnStateChanged;
+            _recorder.ShotRecorded += OnShotRecorded;
+            _recorder.SessionCompleted += OnSessionCompleted;
+            _views.Hud.StartRequested += StartSession;
+            _views.Hud.PauseRequested += PauseSession;
+            _views.Hud.ResumeRequested += ResumeSession;
+            _views.Hud.RestartRequested += RequestRestart;
+            _views.Hud.EndRequested += EndSession;
+
+            _views.Hud.SetShooter(_recorder.Shooter.DisplayName, _recorder.Shooter.ShooterId);
+            _views.Hud.SetLastShot("—");
+            _views.Hud.SetMessage(SessionText.StateMessage(_recorder.State));
+            RefreshHud();
+        }
+
+        public SessionRecorder Recorder => _recorder;
+
+        /// <summary>
+        /// Called once per frame. The clock is advanced before input is read, so a click in the frame where
+        /// time runs out is rejected rather than recorded after the limit.
+        /// </summary>
+        public void Tick(float deltaTime)
+        {
+            _recorder.Tick(deltaTime);
+            UpdateAiming();
+            RefreshHud();
+        }
+
+        public void StartSession()
+        {
+            if (_recorder.State == SessionState.Completed)
+            {
+                ClearShotVisuals();
+            }
+
+            _recorder.Start();
+        }
+
+        public void PauseSession() => _recorder.Pause();
+
+        public void ResumeSession() => _recorder.Resume();
+
+        public void EndSession() => _recorder.End();
+
+        /// <summary>Restarts immediately when nothing would be lost, otherwise asks first.</summary>
+        public void RequestRestart()
+        {
+            if (!_recorder.IsUnfinished)
+            {
+                Restart();
+                return;
+            }
+
+            // Pause while the question is open so the countdown doesn't keep running behind the dialog.
+            bool pausedForDialog = _recorder.Pause();
+            _views.ConfirmDialog.Show(
+                "Restart session?",
+                SessionText.RestartWarning(_recorder.ShotCount, _recorder.TotalScore),
+                "Restart",
+                Restart,
+                () =>
+                {
+                    if (pausedForDialog)
+                    {
+                        _recorder.Resume();
+                    }
+                });
+        }
+
+        public void Dispose()
+        {
+            _recorder.StateChanged -= OnStateChanged;
+            _recorder.ShotRecorded -= OnShotRecorded;
+            _recorder.SessionCompleted -= OnSessionCompleted;
+            _views.Hud.StartRequested -= StartSession;
+            _views.Hud.PauseRequested -= PauseSession;
+            _views.Hud.ResumeRequested -= ResumeSession;
+            _views.Hud.RestartRequested -= RequestRestart;
+            _views.Hud.EndRequested -= EndSession;
+            Cursor.visible = true;
+        }
+
+        private void Restart()
+        {
+            ClearShotVisuals();
+            _recorder.Restart();
+        }
+
+        private void UpdateAiming()
+        {
+            PointerInput pointer = _input.Read();
+            if (!pointer.HasPointer)
+            {
+                _views.CameraRig.SetScope(false, Vector3.zero);
+                return;
+            }
+
+            // Aiming is active whenever the cursor is over the range itself and no dialog is open.
+            bool aiming = !pointer.IsOverInterface && !_views.ConfirmDialog.IsOpen;
+            Ray aimRay = _views.CameraRig.GetAimRay(pointer.Viewport);
+            Vector3D aimPoint = ResolveAimPoint(aimRay);
+
+            _views.Rifle.AimAt(aimPoint.ToUnity());
+            _views.CameraRig.SetScope(aiming && pointer.ScopeHeld, aimRay.direction);
+
+            bool scoped = _views.CameraRig.IsScoped;
+            float shouldered = _views.CameraRig.ScopeBlend;
+            _views.Rifle.SetAimDownSights(shouldered);
+            _views.Rifle.SetModelVisible(!scoped);
+            _views.ScopeOverlay.SetVisible(scoped);
+            _views.Crosshair.Render(pointer.Pixels, aiming && shouldered < 0.3f);
+            Cursor.visible = !aiming;
+
+            // A bolt-action rifle can't fire again until the next round is chambered; clicks during that
+            // half second are ignored, just as a real trigger would do nothing.
+            if (aiming && pointer.FirePressed && _views.Rifle.IsReady)
+            {
+                Fire(pointer, aimPoint);
+            }
+        }
+
+        private void Fire(PointerInput pointer, Vector3D aimPoint)
+        {
+            ShotRejectionReason rejection = _recorder.GetShotRejection();
+            if (rejection != ShotRejectionReason.None)
+            {
+                _views.Hud.SetMessage(SessionText.Rejection(rejection));
+                return;
+            }
+
+            ShotOutcome outcome = _resolver.Resolve(_views.Rifle.Muzzle.position.ToDomain(), aimPoint);
+            var mousePosition = new MousePosition(pointer.Pixels.ToDomain(), pointer.Viewport.ToDomain());
+            RecordShotResult result = _recorder.TryRecordShot(mousePosition, outcome);
+            if (result.IsRecorded)
+            {
+                _views.Rifle.PlayShot();
+                _views.CameraRig.Kick();
+            }
+        }
+
+        private Vector3D ResolveAimPoint(Ray ray)
+        {
+            Vector3D origin = ray.origin.ToDomain();
+            Vector3D direction = ray.direction.ToDomain();
+            if (_targetPlane.TryIntersectRay(origin, direction, out Vector3D hitPoint))
+            {
+                return hitPoint;
+            }
+
+            // The aim ray never reaches the target plane (aiming away from it). Aim at the target distance
+            // along the ray; the simulated bullet will then miss, which is the honest result.
+            return origin + (direction.Normalized * _recorder.Scenario.TargetDistanceMetres);
+        }
+
+        private void RefreshHud()
+        {
+            _views.Hud.Render(_recorder.State, _recorder.RemainingSeconds, _recorder.ShotCount, _recorder.Settings.MaxShots, _recorder.TotalScore);
+        }
+
+        private void ClearShotVisuals()
+        {
+            _views.Trajectories.Clear();
+            _views.ImpactMarkers.Clear();
+            _views.Hud.SetLastShot("—");
+        }
+
+        private void OnStateChanged(SessionState previous, SessionState current)
+        {
+            // Completion has its own, more detailed message.
+            if (current != SessionState.Completed)
+            {
+                _views.Hud.SetMessage(SessionText.StateMessage(current));
+            }
+        }
+
+        private void OnShotRecorded(ShotRecord shot)
+        {
+            _views.Trajectories.Show(shot, TrajectoryStyle.Tracer);
+            _views.ImpactMarkers.Show(shot);
+            string description = SessionText.DescribeShot(shot);
+            _views.Hud.SetLastShot(description);
+            _views.Hud.SetMessage(description);
+        }
+
+        private void OnSessionCompleted(SessionSnapshot snapshot)
+        {
+            _views.Hud.SetMessage(SessionText.Completion(snapshot));
+        }
+    }
+}

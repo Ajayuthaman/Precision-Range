@@ -1,0 +1,409 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PrecisionRange.Shooting
+{
+    /// <summary>
+    /// First-person bolt-action rifle with procedural handling: it tracks the aim point with a little inertia,
+    /// sways with mouse movement and breathing, kicks back on a spring when fired, cycles its bolt and ejects
+    /// the spent case, and comes up to the eye when the scope is raised.
+    /// Everything here is presentation. A shot's path is resolved from the muzzle position and aim point by
+    /// the domain, so none of this motion can change where a bullet lands.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class RifleView : MonoBehaviour
+    {
+        private enum BoltPhase
+        {
+            Ready,
+            Settling,
+            Lifting,
+            Opening,
+            Closing,
+            Lowering,
+        }
+
+        [Header("Parts")]
+        [SerializeField] private GameObject _model;
+        [SerializeField] private Transform _muzzle;
+        [SerializeField] private Transform _bolt;
+        [SerializeField] private Transform _ejectionPort;
+        [SerializeField] private GameObject _muzzleFlash;
+        [SerializeField] private Light _flashLight;
+        [SerializeField] private AudioSource _audioSource;
+        [SerializeField] private Material _shellMaterial;
+
+        [Header("Holding")]
+        [Tooltip("Rifle position relative to the eye when looking through the scope (scope eyepiece just in front of the eye).")]
+        [SerializeField] private Vector3 _aimDownSightsPosition = new Vector3(0f, -0.064f, 0.16f);
+        [Tooltip("How quickly the rifle follows the aim point. Lower values feel heavier.")]
+        [SerializeField, Min(1f)] private float _aimSharpness = 12f;
+        [Tooltip("Degrees of sway per degree-per-second of mouse movement.")]
+        [SerializeField, Min(0f)] private float _movementSway = 0.02f;
+        [SerializeField, Min(0f)] private float _maxSwayDegrees = 4f;
+        [SerializeField, Min(0f)] private float _breathingDegrees = 0.35f;
+        [SerializeField, Min(0f)] private float _breathingMetres = 0.0015f;
+        [SerializeField, Min(0.01f)] private float _breathingRate = 0.22f;
+
+        [Header("Recoil")]
+        [Tooltip("Initial velocity of the rifle when fired, in metres per second (x right, y up, z forward).")]
+        [SerializeField] private Vector3 _recoilVelocity = new Vector3(0f, 0.12f, -0.8f);
+        [Tooltip("Muzzle rise speed in degrees per second.")]
+        [SerializeField, Min(0f)] private float _recoilRise = 120f;
+        [SerializeField, Min(0f)] private float _recoilYawJitter = 20f;
+        [SerializeField, Min(0f)] private float _recoilRollJitter = 40f;
+        [SerializeField, Min(1f)] private float _springStiffness = 170f;
+        [SerializeField, Min(0f)] private float _springDamping = 15f;
+
+        [Header("Bolt cycle")]
+        [SerializeField, Min(0f)] private float _boltDelaySeconds = 0.16f;
+        [SerializeField, Min(0.01f)] private float _boltLiftSeconds = 0.07f;
+        [SerializeField, Min(0.01f)] private float _boltTravelSeconds = 0.09f;
+        [SerializeField, Range(0f, 90f)] private float _boltLiftDegrees = 65f;
+        [SerializeField, Min(0f)] private float _boltTravelMetres = 0.06f;
+
+        [Header("Effects")]
+        [SerializeField, Min(0.01f)] private float _flashSeconds = 0.05f;
+        [SerializeField, Range(0f, 1f)] private float _gunshotVolume = 0.8f;
+        [SerializeField, Range(0f, 1f)] private float _boltVolume = 0.35f;
+        [SerializeField, Min(0.1f)] private float _shellLifetimeSeconds = 1.2f;
+
+        private readonly List<Shell> _shells = new List<Shell>();
+        private Transform _shellContainer;
+
+        private Vector3 _hipPosition;
+        private Vector3 _boltRestPosition;
+        private Quaternion _boltRestRotation;
+        private float _aimDownSightsBlend;
+
+        private Vector3 _aimPoint;
+        private bool _hasAimPoint;
+        private Quaternion _aimRotation;
+        private Quaternion _previousTargetRotation;
+
+        private SpringVector3 _recoilPosition;
+        private SpringVector3 _recoilRotation;
+        private SpringVector3 _sway;
+        private float _breathingTime;
+
+        private BoltPhase _boltPhase = BoltPhase.Ready;
+        private float _boltPhaseTime;
+        private float _flashRemaining;
+
+        private AudioClip _gunshot;
+        private AudioClip _boltOpen;
+        private AudioClip _boltClose;
+
+        public Transform Muzzle => _muzzle;
+
+        /// <summary>False while the bolt is being worked; a bolt-action rifle can't fire again until a round is chambered.</summary>
+        public bool IsReady => _boltPhase == BoltPhase.Ready;
+
+        public void AimAt(Vector3 worldPoint)
+        {
+            _aimPoint = worldPoint;
+            _hasAimPoint = true;
+        }
+
+        /// <param name="blend">0 = held at the hip, 1 = scope at the eye.</param>
+        public void SetAimDownSights(float blend)
+        {
+            _aimDownSightsBlend = Mathf.Clamp01(blend);
+        }
+
+        public void SetModelVisible(bool visible)
+        {
+            if (_model.activeSelf != visible)
+            {
+                _model.SetActive(visible);
+            }
+        }
+
+        public void PlayShot()
+        {
+            _recoilPosition.AddImpulse(_recoilVelocity);
+            _recoilRotation.AddImpulse(new Vector3(
+                -_recoilRise,
+                Random.Range(-_recoilYawJitter, _recoilYawJitter),
+                Random.Range(-_recoilRollJitter, _recoilRollJitter)));
+
+            _flashRemaining = _flashSeconds;
+
+            // Through the scope the flash would sit right in front of the lens, so only the light is shown.
+            _muzzleFlash.SetActive(_model.activeSelf);
+            _muzzleFlash.transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            _flashLight.enabled = true;
+            _audioSource.PlayOneShot(_gunshot, _gunshotVolume);
+
+            EnterBoltPhase(BoltPhase.Settling);
+        }
+
+        private void Awake()
+        {
+            _hipPosition = transform.localPosition;
+            _aimRotation = transform.rotation;
+            _previousTargetRotation = _aimRotation;
+            _boltRestPosition = _bolt.localPosition;
+            _boltRestRotation = _bolt.localRotation;
+
+            _gunshot = GunshotSound.Create();
+            _boltOpen = BoltSound.CreateOpen();
+            _boltClose = BoltSound.CreateClose();
+
+            // Ejected cases fly in world space, so they must not be children of the moving rifle.
+            _shellContainer = new GameObject("Ejected Cases").transform;
+
+            _muzzleFlash.SetActive(false);
+            _flashLight.enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            DestroyIfSet(_gunshot);
+            DestroyIfSet(_boltOpen);
+            DestroyIfSet(_boltClose);
+            if (_shellContainer != null)
+            {
+                Destroy(_shellContainer.gameObject);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            float deltaTime = Time.deltaTime;
+            UpdateAim(deltaTime);
+            UpdateHandling(deltaTime);
+            UpdateBolt(deltaTime);
+            UpdateShells(deltaTime);
+            UpdateFlash(deltaTime);
+        }
+
+        private void UpdateAim(float deltaTime)
+        {
+            if (!_hasAimPoint || deltaTime <= 0f)
+            {
+                return;
+            }
+
+            Vector3 toAim = _aimPoint - transform.position;
+            if (toAim.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            Vector3 up = transform.parent != null ? transform.parent.up : Vector3.up;
+            Quaternion target = Quaternion.LookRotation(toAim, up);
+
+            // Fast mouse movement makes the rifle lag and roll against the turn, then settle on the spring.
+            Vector3 turn = WrapAngles((Quaternion.Inverse(_previousTargetRotation) * target).eulerAngles) / deltaTime;
+            _previousTargetRotation = target;
+            Vector3 swayTarget = Vector3.ClampMagnitude(new Vector3(-turn.x, -turn.y, turn.y * 0.6f) * _movementSway, _maxSwayDegrees);
+            _sway.Step(swayTarget, _springStiffness * 0.5f, _springDamping * 0.7f, deltaTime);
+
+            _aimRotation = Quaternion.Slerp(_aimRotation, target, 1f - Mathf.Exp(-_aimSharpness * deltaTime));
+        }
+
+        private void UpdateHandling(float deltaTime)
+        {
+            _recoilPosition.Step(Vector3.zero, _springStiffness, _springDamping, deltaTime);
+            _recoilRotation.Step(Vector3.zero, _springStiffness, _springDamping, deltaTime);
+
+            // Breathing is a slow figure-of-eight, reduced when the rifle is shouldered for the scope.
+            _breathingTime += deltaTime * _breathingRate * Mathf.PI * 2f;
+            float breathingScale = 1f - (0.7f * _aimDownSightsBlend);
+            var breathingAngles = new Vector3(Mathf.Sin(_breathingTime), Mathf.Sin(_breathingTime * 0.5f) * 0.6f, 0f) * (_breathingDegrees * breathingScale);
+            var breathingOffset = new Vector3(Mathf.Sin(_breathingTime * 0.5f), Mathf.Sin(_breathingTime), 0f) * (_breathingMetres * breathingScale);
+
+            Vector3 holdPosition = Vector3.Lerp(_hipPosition, _aimDownSightsPosition, Mathf.SmoothStep(0f, 1f, _aimDownSightsBlend));
+            Quaternion offsetRotation = Quaternion.Euler(_recoilRotation.Value + _sway.Value + breathingAngles);
+            transform.rotation = _aimRotation * offsetRotation;
+
+            // Recoil and breathing offsets are expressed along the rifle's own axes (back = towards the shoulder).
+            Vector3 localOffset = transform.localRotation * (_recoilPosition.Value + breathingOffset);
+            transform.localPosition = holdPosition + localOffset;
+        }
+
+        private void UpdateBolt(float deltaTime)
+        {
+            if (_boltPhase == BoltPhase.Ready)
+            {
+                return;
+            }
+
+            _boltPhaseTime += deltaTime;
+            switch (_boltPhase)
+            {
+                case BoltPhase.Settling:
+                    if (_boltPhaseTime >= _boltDelaySeconds)
+                    {
+                        _audioSource.PlayOneShot(_boltOpen, _boltVolume);
+                        EnterBoltPhase(BoltPhase.Lifting);
+                    }
+
+                    break;
+
+                case BoltPhase.Lifting:
+                    PoseBolt(Progress(_boltLiftSeconds), 0f);
+                    if (_boltPhaseTime >= _boltLiftSeconds)
+                    {
+                        EnterBoltPhase(BoltPhase.Opening);
+                    }
+
+                    break;
+
+                case BoltPhase.Opening:
+                    PoseBolt(1f, Progress(_boltTravelSeconds));
+                    if (_boltPhaseTime >= _boltTravelSeconds)
+                    {
+                        EjectCase();
+                        EnterBoltPhase(BoltPhase.Closing);
+                    }
+
+                    break;
+
+                case BoltPhase.Closing:
+                    PoseBolt(1f, 1f - Progress(_boltTravelSeconds));
+                    if (_boltPhaseTime >= _boltTravelSeconds)
+                    {
+                        EnterBoltPhase(BoltPhase.Lowering);
+                    }
+
+                    break;
+
+                case BoltPhase.Lowering:
+                    PoseBolt(1f - Progress(_boltLiftSeconds), 0f);
+                    if (_boltPhaseTime >= _boltLiftSeconds)
+                    {
+                        _audioSource.PlayOneShot(_boltClose, _boltVolume);
+                        PoseBolt(0f, 0f);
+                        EnterBoltPhase(BoltPhase.Ready);
+                    }
+
+                    break;
+            }
+        }
+
+        private float Progress(float phaseDuration) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_boltPhaseTime / phaseDuration));
+
+        private void EnterBoltPhase(BoltPhase phase)
+        {
+            _boltPhase = phase;
+            _boltPhaseTime = 0f;
+        }
+
+        /// <param name="lift">0 = handle down, 1 = handle up.</param>
+        /// <param name="travel">0 = bolt closed, 1 = bolt fully back.</param>
+        private void PoseBolt(float lift, float travel)
+        {
+            // Rotating about the rifle's forward axis swings the handle (on the right side) upwards.
+            _bolt.localRotation = _boltRestRotation * Quaternion.Euler(0f, 0f, lift * _boltLiftDegrees);
+            _bolt.localPosition = _boltRestPosition + (Vector3.back * (travel * _boltTravelMetres));
+        }
+
+        private void EjectCase()
+        {
+            Shell shell = null;
+            foreach (Shell candidate in _shells)
+            {
+                if (!candidate.Transform.gameObject.activeSelf)
+                {
+                    shell = candidate;
+                    break;
+                }
+            }
+
+            if (shell == null)
+            {
+                shell = CreateShell();
+                _shells.Add(shell);
+            }
+
+            Transform port = _ejectionPort;
+            shell.Transform.SetPositionAndRotation(port.position, port.rotation * Quaternion.Euler(0f, 90f, 0f));
+            shell.Velocity = (port.right * Random.Range(1.2f, 1.6f)) + (port.up * Random.Range(0.8f, 1.2f)) - (port.forward * 0.3f);
+            shell.Spin = new Vector3(Random.Range(-900f, 900f), Random.Range(-300f, 300f), Random.Range(-900f, 900f));
+            shell.Age = 0f;
+            shell.Transform.gameObject.SetActive(true);
+        }
+
+        private Shell CreateShell()
+        {
+            GameObject shellObject = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            shellObject.name = "Case";
+            Destroy(shellObject.GetComponent<Collider>());
+            shellObject.transform.SetParent(_shellContainer, false);
+
+            // A .22 case is about 5.7 mm across and 15 mm long; the cylinder primitive is 1 wide and 2 tall.
+            shellObject.transform.localScale = new Vector3(0.0057f, 0.0075f, 0.0057f);
+            var meshRenderer = shellObject.GetComponent<MeshRenderer>();
+            meshRenderer.sharedMaterial = _shellMaterial;
+            meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            shellObject.SetActive(false);
+            return new Shell(shellObject.transform);
+        }
+
+        private void UpdateShells(float deltaTime)
+        {
+            foreach (Shell shell in _shells)
+            {
+                if (!shell.Transform.gameObject.activeSelf)
+                {
+                    continue;
+                }
+
+                shell.Age += deltaTime;
+                if (shell.Age >= _shellLifetimeSeconds)
+                {
+                    shell.Transform.gameObject.SetActive(false);
+                    continue;
+                }
+
+                shell.Velocity += Physics.gravity * deltaTime;
+                shell.Transform.position += shell.Velocity * deltaTime;
+                shell.Transform.rotation *= Quaternion.Euler(shell.Spin * deltaTime);
+            }
+        }
+
+        private void UpdateFlash(float deltaTime)
+        {
+            if (_flashRemaining <= 0f)
+            {
+                return;
+            }
+
+            _flashRemaining -= deltaTime;
+            if (_flashRemaining <= 0f)
+            {
+                _muzzleFlash.SetActive(false);
+                _flashLight.enabled = false;
+            }
+        }
+
+        private static Vector3 WrapAngles(Vector3 angles) =>
+            new Vector3(Mathf.DeltaAngle(0f, angles.x), Mathf.DeltaAngle(0f, angles.y), Mathf.DeltaAngle(0f, angles.z));
+
+        private static void DestroyIfSet(Object target)
+        {
+            if (target != null)
+            {
+                Destroy(target);
+            }
+        }
+
+        private sealed class Shell
+        {
+            public Shell(Transform transform)
+            {
+                Transform = transform;
+            }
+
+            public Transform Transform { get; }
+
+            public Vector3 Velocity { get; set; }
+
+            public Vector3 Spin { get; set; }
+
+            public float Age { get; set; }
+        }
+    }
+}

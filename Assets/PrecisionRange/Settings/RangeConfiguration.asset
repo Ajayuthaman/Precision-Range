@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e211355ed42a724599028fea161da91, type: 3}
+  m_Name: RangeConfiguration
+  m_EditorClassIdentifier: PrecisionRange.Runtime::PrecisionRange.App.RangeConfiguration
+  _shooterId: SHOOTER-001
+  _shooterName: Shooter 01
+  _scenarioName: 10 m Precision Target
+  _timeLimitSeconds: 60
+  _maxShots: 10
+  _zones:
+  - _outerRadius: 0.1
+    _points: 10
+  - _outerRadius: 0.2
+    _points: 8
+  - _outerRadius: 0.3
+    _points: 6
+  - _outerRadius: 0.4
+    _points: 4
+  - _outerRadius: 0.5
+    _points: 2
+  _muzzleVelocity: 330
+  _gravity: 9.81
+  _dragCoefficient: 0.0019
+  _timeStepSeconds: 0.0005
+  _maxFlightTimeSeconds: 2
+  _trajectorySamples: 24
