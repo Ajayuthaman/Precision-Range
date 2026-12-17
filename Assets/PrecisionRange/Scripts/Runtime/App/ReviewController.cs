@@ -22,24 +22,35 @@ namespace PrecisionRange.App
         private readonly SessionHudView _hud;
         private readonly ResultsView _results;
         private readonly HistoryView _history;
+        private readonly ReplayController _replay;
 
         private SessionSnapshot _lastSnapshot;
         private string _lastStorageNote;
+        private string _shownStorageNote;
         private float _resultsCountdown = -1f;
 
-        public ReviewController(SessionRecorder recorder, SessionHistoryStore store, SessionHudView hud, ResultsView results, HistoryView history)
+        public ReviewController(
+            SessionRecorder recorder,
+            SessionHistoryStore store,
+            SessionHudView hud,
+            ResultsView results,
+            HistoryView history,
+            ReplayController replay)
         {
             _recorder = recorder ?? throw new ArgumentNullException(nameof(recorder));
             _store = store ?? throw new ArgumentNullException(nameof(store));
             _hud = hud;
             _results = results;
             _history = history;
+            _replay = replay ?? throw new ArgumentNullException(nameof(replay));
 
             _recorder.SessionCompleted += OnSessionCompleted;
             _recorder.StateChanged += OnStateChanged;
             _hud.ResultsRequested += ShowLastResults;
             _hud.HistoryRequested += ShowHistory;
+            _results.ReplayRequested += StartReplay;
             _results.HistoryRequested += ShowHistory;
+            _replay.Exited += OnReplayExited;
             _results.CloseRequested += CloseAll;
             _history.SessionSelected += ShowSavedSession;
             _history.OpenFolderRequested += OpenHistoryFolder;
@@ -71,7 +82,9 @@ namespace PrecisionRange.App
             _recorder.StateChanged -= OnStateChanged;
             _hud.ResultsRequested -= ShowLastResults;
             _hud.HistoryRequested -= ShowHistory;
+            _results.ReplayRequested -= StartReplay;
             _results.HistoryRequested -= ShowHistory;
+            _replay.Exited -= OnReplayExited;
             _results.CloseRequested -= CloseAll;
             _history.SessionSelected -= ShowSavedSession;
             _history.OpenFolderRequested -= OpenHistoryFolder;
@@ -121,15 +134,30 @@ namespace PrecisionRange.App
             }
 
             _history.Hide();
-            _results.Show(_lastSnapshot, _lastStorageNote);
+            ShowResults(_lastSnapshot, _lastStorageNote);
         }
 
         private void ShowSavedSession(SessionSnapshot snapshot)
         {
             _history.Hide();
             string note = "Saved locally: " + Path.Combine(_store.DirectoryPath, SessionHistoryStore.FileNameFor(snapshot));
-            _results.Show(snapshot, note);
+            ShowResults(snapshot, note);
         }
+
+        private void ShowResults(SessionSnapshot snapshot, string storageNote)
+        {
+            _shownStorageNote = storageNote;
+            _results.Show(snapshot, storageNote);
+        }
+
+        private void StartReplay(SessionSnapshot snapshot)
+        {
+            CloseAll();
+            _replay.Begin(snapshot);
+        }
+
+        /// <summary>Leaving a replay returns to the results of the session that was replayed.</summary>
+        private void OnReplayExited(SessionSnapshot snapshot) => ShowResults(snapshot, _shownStorageNote);
 
         private void ShowHistory()
         {

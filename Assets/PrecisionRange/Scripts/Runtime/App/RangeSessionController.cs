@@ -23,6 +23,9 @@ namespace PrecisionRange.App
 
         /// <summary>True while the results or history panel is open.</summary>
         public Func<bool> IsReviewOpen;
+
+        /// <summary>True while a recorded session is being replayed; live aiming and firing are off meanwhile.</summary>
+        public Func<bool> IsReplayActive;
     }
 
     /// <summary>
@@ -143,6 +146,14 @@ namespace PrecisionRange.App
         {
             PointerInput pointer = _input.Read();
             CameraRig cameraRig = _views.CameraRig;
+            if (_views.IsReplayActive())
+            {
+                // The replay drives the rifle, camera and scope; the shooter only uses the replay controls.
+                _views.Crosshair.Render(pointer.Pixels, false);
+                Cursor.visible = true;
+                return;
+            }
+
             if (!pointer.HasPointer)
             {
                 _views.CameraRig.SetScope(false, Vector3.zero);
@@ -191,7 +202,7 @@ namespace PrecisionRange.App
 
             ShotOutcome outcome = _resolver.Resolve(_views.Rifle.Muzzle.position.ToDomain(), aimPoint);
             var mousePosition = new MousePosition(pointer.Pixels.ToDomain(), pointer.Viewport.ToDomain());
-            RecordShotResult result = _recorder.TryRecordShot(mousePosition, outcome);
+            RecordShotResult result = _recorder.TryRecordShot(mousePosition, outcome, _views.CameraRig.IsScoped);
             if (result.IsRecorded)
             {
                 _views.Rifle.PlayShot();
@@ -243,7 +254,7 @@ namespace PrecisionRange.App
         private void OnShotRecorded(ShotRecord shot)
         {
             _views.Trajectories.Show(shot, TrajectoryStyle.Tracer);
-            _views.ImpactMarkers.Show(shot);
+            _views.ImpactMarkers.Show(shot, _views.Trajectories.ArrivalDelay(shot, TrajectoryStyle.Tracer));
             string description = SessionText.DescribeShot(shot);
             _views.Hud.SetLastShot(description);
             _views.Hud.SetMessage(description);

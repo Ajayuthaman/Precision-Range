@@ -3,6 +3,7 @@ using System.Linq;
 using PrecisionRange.Domain.Ballistics;
 using PrecisionRange.Domain.Scoring;
 using PrecisionRange.Domain.Session;
+using PrecisionRange.Domain.Shots;
 using PrecisionRange.Shooting;
 using UnityEngine;
 
@@ -38,6 +39,16 @@ namespace PrecisionRange.App
         [Header("Aim sway (breathing). Hold Shift in play to hold breath.")]
         [SerializeField] private AimSwaySettings _aimSway = new AimSwaySettings();
 
+        [Header("Range surroundings (measured from the target face)")]
+        [Tooltip("Size of the board the target is printed on. Shots that land on it stop there.")]
+        [SerializeField] private Vector2 _boardSize = new Vector2(1.2f, 1.2f);
+        [Tooltip("Distance from the target face to the backstop; shots that miss the board stop on it.")]
+        [SerializeField, Min(0.01f)] private float _backstopDistance = 1.35f;
+        [Tooltip("Distance from the target centre line to each side wall.")]
+        [SerializeField, Min(0.1f)] private float _wallHalfSpacing = 2.9f;
+        [Tooltip("Height of the target centre above the floor.")]
+        [SerializeField, Min(0.1f)] private float _targetCentreHeight = 1.5f;
+
         public AimSwaySettings AimSway => _aimSway ?? (_aimSway = new AimSwaySettings());
 
         public SessionSettings CreateSessionSettings() => new SessionSettings(_timeLimitSeconds, _maxShots);
@@ -54,6 +65,9 @@ namespace PrecisionRange.App
             _timeStepSeconds,
             _maxFlightTimeSeconds,
             _trajectorySamples);
+
+        public RangeEnclosure CreateEnclosure() =>
+            new RangeEnclosure(_boardSize.x * 0.5d, _boardSize.y * 0.5d, _backstopDistance, _wallHalfSpacing, _targetCentreHeight);
 
         /// <param name="targetDistanceMetres">Measured in the scene, so the scenario always matches what is rendered.</param>
         public RangeScenario CreateScenario(double targetDistanceMetres) =>

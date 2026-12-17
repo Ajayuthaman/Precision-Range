@@ -57,6 +57,7 @@ namespace PrecisionRange.Tests.EditMode.Runtime
                 Assert.That(actual.Outcome.ImpactPoint, Is.EqualTo(expected.Outcome.ImpactPoint));
                 Assert.That(actual.ZoneNumber, Is.EqualTo(expected.ZoneNumber));
                 Assert.That(actual.Points, Is.EqualTo(expected.Points));
+                Assert.That(actual.WasScoped, Is.EqualTo(expected.WasScoped));
                 Assert.That(actual.Trajectory.Count, Is.EqualTo(expected.Trajectory.Count));
                 for (int p = 0; p < expected.Trajectory.Count; p++)
                 {
@@ -64,6 +65,28 @@ namespace PrecisionRange.Tests.EditMode.Runtime
                     Assert.That(actual.Trajectory[p].Position, Is.EqualTo(expected.Trajectory[p].Position));
                 }
             }
+        }
+
+        [Test]
+        public void RoundTrip_PreservesScopedFlag()
+        {
+            SessionSnapshot source = DomainTestData.CreateSnapshot(new Vector2D(0d, 0d));
+            ShotRecord original = source.Shots[0];
+            var scopedShot = new ShotRecord(original.ShotId, original.SessionId, 1, original.ElapsedSeconds, original.FiredAtUtc, original.MousePosition, original.Outcome, wasScoped: true);
+            var snapshot = new SessionSnapshot(
+                source.SessionId,
+                source.Shooter,
+                source.Scenario,
+                source.Settings,
+                source.StartedAtUtc,
+                source.EndedAtUtc,
+                source.ActiveDurationSeconds,
+                source.EndReason,
+                new[] { scopedShot });
+
+            SessionSnapshot loaded = SessionFileMapper.FromDto(SessionFileMapper.ToDto(snapshot));
+
+            Assert.That(loaded.Shots[0].WasScoped, Is.True);
         }
 
         [Test]

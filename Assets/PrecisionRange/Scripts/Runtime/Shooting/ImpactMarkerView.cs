@@ -30,8 +30,27 @@ namespace PrecisionRange.Shooting
         [SerializeField] private Color _labelColor = UiPalette.Charcoal;
         [SerializeField] private Color _labelOutlineColor = UiPalette.Text;
         [SerializeField, Min(0.05f)] private float _labelFontSize = 0.4f;
+        [SerializeField, Range(0f, 1f)] private float _impactVolume = 0.45f;
+
+        [Header("Sound Overrides")]
+        [SerializeField] private AudioClip _boardHitClip;
+        [SerializeField] private AudioClip _backstopHitClip;
 
         private readonly List<Marker> _markers = new List<Marker>();
+
+        // Time at which each active marker appears, so a mark shows up when the bullet arrives, not when it is fired.
+        private readonly List<float> _revealTimes = new List<float>();
+        private readonly List<ImpactSurface> _surfaces = new List<ImpactSurface>();
+        private AudioSource _audioSource;
+        private AudioClip _boardClip;
+        private AudioClip _backstopClip;
+        private int _pendingCount;
+        private float _clock;
+
+        /// <summary>
+        /// How fast pending marks count down: 1 in live play, the replay speed during replay, 0 while it is paused.
+        /// </summary>
+        public float PlaybackRate { get; set; } = 1f;
         private TargetPlane _plane;
         private Mesh _holeMesh;
         private Mesh _borderMesh;
@@ -43,7 +62,8 @@ namespace PrecisionRange.Shooting
             _plane = plane;
         }
 
-        public void Show(ShotRecord shot)
+        /// <param name="delaySeconds">How long until the bullet arrives on screen; the mark appears then.</param>
+        public void Show(ShotRecord shot, float delaySeconds = 0f)
         {
             if (_plane == null || shot == null || !shot.ImpactLocal.HasValue)
             {
@@ -54,11 +74,20 @@ namespace PrecisionRange.Shooting
             if (_activeCount == _markers.Count)
             {
                 _markers.Add(CreateMarker(_markers.Count));
+                _revealTimes.Add(0f);
+                _surfaces.Add(ImpactSurface.Board);
             }
+
+            int index = _activeCount;
 
             Marker marker = _markers[_activeCount++];
             Vector3 normal = _plane.Normal.ToUnity();
-            Vector3 position = _plane.ToWorld(shot.ImpactLocal.Value).ToUnity() + (normal * SurfaceOffset);
+            // Shots that missed the board are marked where they stopped (backstop, wall or floor), not in mid-air.
+            Vector3D stopPoint = shot.Outcome.StopPoint;
+            bool passedBoard = _plane.SignedDistance(stopPoint) < -0.01d;
+            Vector3D surface = passedBoard ? stopPoint : _plane.ToWorld(shot.ImpactLocal.Value);
+            _surfaces[index] = passedBoard ? ImpactSurface.Backstop : ImpactSurface.Board;
+            Vector3 position = surface.ToUnity() + (normal * SurfaceOffset);
 
             // Face the marker along the shooter's view direction so the number reads correctly.
             marker.Root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(-normal, _plane.Up.ToUnity()));
@@ -66,7 +95,18 @@ namespace PrecisionRange.Shooting
 
             _propertyBlock.SetColor(BaseColorId, shot.IsHit ? _hitBorderColor : _missBorderColor);
             marker.Border.SetPropertyBlock(_propertyBlock);
-            marker.Root.SetActive(true);
+
+            if (delaySeconds > 0f)
+            {
+                _revealTimes[index] = _clock + delaySeconds;
+                _pendingCount++;
+                marker.Root.SetActive(false);
+            }
+            else
+            {
+                _revealTimes[index] = 0f;
+                marker.Root.SetActive(true);
+            }
         }
 
         public void Clear()
@@ -74,13 +114,61 @@ namespace PrecisionRange.Shooting
             for (int i = 0; i < _activeCount; i++)
             {
                 _markers[i].Root.SetActive(false);
+                _revealTimes[i] = 0f;
             }
 
             _activeCount = 0;
+            _pendingCount = 0;
+        }
+
+        private void Update()
+        {
+            _clock += Time.deltaTime * Mathf.Max(0f, PlaybackRate);
+            if (_pendingCount == 0)
+            {
+                return;
+            }
+
+            float now = _clock;
+            for (int i = 0; i < _activeCount; i++)
+            {
+                if (_revealTimes[i] > 0f && now >= _revealTimes[i])
+                {
+                    _revealTimes[i] = 0f;
+                    PlayImpact(_surfaces[i]);
+                    _pendingCount--;
+                    _markers[i].Root.SetActive(true);
+                }
+            }
+        }
+
+        private void Awake()
+        {
+            _audioSource = gameObject.AddComponent<AudioSource>();
+            _audioSource.playOnAwake = false;
+            _audioSource.spatialBlend = 0f;
+            _boardClip = _boardHitClip != null ? _boardHitClip : ImpactSound.Create(ImpactSurface.Board);
+            _backstopClip = _backstopHitClip != null ? _backstopHitClip : ImpactSound.Create(ImpactSurface.Backstop);
+        }
+
+        /// <summary>Plays when a bullet arrives, so the sound lines up with the mark appearing.</summary>
+        private void PlayImpact(ImpactSurface surface)
+        {
+            _audioSource.PlayOneShot(surface == ImpactSurface.Board ? _boardClip : _backstopClip, _impactVolume);
         }
 
         private void OnDestroy()
         {
+            if (_boardClip != null && _boardClip != _boardHitClip)
+            {
+                Destroy(_boardClip);
+            }
+
+            if (_backstopClip != null && _backstopClip != _backstopHitClip)
+            {
+                Destroy(_backstopClip);
+            }
+
             if (_holeMesh != null)
             {
                 Destroy(_holeMesh);

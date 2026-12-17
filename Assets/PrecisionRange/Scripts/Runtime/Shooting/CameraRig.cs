@@ -77,6 +77,15 @@ namespace PrecisionRange.Shooting
             }
         }
 
+        /// <summary>The eye's settled rotation: straight down the lane at the hip, along the aim line through the scope.</summary>
+        public Quaternion ViewRotation(bool scoped, Vector3 aimPoint)
+        {
+            Vector3 toAim = aimPoint - transform.position;
+            return scoped && toAim.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(toAim, _baseRotation * Vector3.up)
+                : _baseRotation;
+        }
+
         /// <summary>Kicks the view up when a shot is fired. Through the scope the same angle looks much larger, as it does in reality.</summary>
         public void Kick()
         {

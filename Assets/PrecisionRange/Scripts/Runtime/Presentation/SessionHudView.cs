@@ -59,6 +59,7 @@ namespace PrecisionRange.Presentation
         [SerializeField] private Color _completeStatusColor = UiPalette.Info;
 
         private readonly List<Image> _shotPips = new List<Image>();
+        private CanvasGroup _canvasGroup;
 
         // Last values written to the texts. Texts are only rewritten when a value changes, which keeps the
         // per-frame refresh free of string allocations.
@@ -97,6 +98,23 @@ namespace PrecisionRange.Presentation
         public void SetLastShot(string description)
         {
             _lastShotText.text = description;
+        }
+
+        /// <summary>Hides the whole dashboard (e.g. during a replay) without disabling it, so its state is kept.</summary>
+        public void SetVisible(bool visible)
+        {
+            if (_canvasGroup == null)
+            {
+                _canvasGroup = GetComponent<CanvasGroup>();
+                if (_canvasGroup == null)
+                {
+                    _canvasGroup = gameObject.AddComponent<CanvasGroup>();
+                }
+            }
+
+            _canvasGroup.alpha = visible ? 1f : 0f;
+            _canvasGroup.blocksRaycasts = visible;
+            _canvasGroup.interactable = visible;
         }
 
         /// <summary>Review buttons are offered only between sessions, so reviewing never interrupts shooting.</summary>

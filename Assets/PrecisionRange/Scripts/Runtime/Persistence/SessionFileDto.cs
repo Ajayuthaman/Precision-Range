@@ -67,6 +67,9 @@ namespace PrecisionRange.Persistence
         public double ImpactY;
         public int Zone;
         public int Points;
+
+        // Added after the first release of the format; older files simply read as false.
+        public bool Scoped;
         public TrajectoryPointDto[] Trajectory;
     }
 

@@ -28,7 +28,7 @@ namespace PrecisionRange.Shooting
         [SerializeField] private Color _pathColor = UiPalette.Accent;
         [SerializeField] private Color _settledPathColor = UiPalette.AccentDark;
         [SerializeField, Min(0.001f)] private float _tracerWidth = 0.012f;
-        [SerializeField, Min(0.001f)] private float _pathWidth = 0.006f;
+        [SerializeField, Min(0.001f)] private float _pathWidth = 0.01f;
         [SerializeField, Min(0.001f)] private float _bulletDiameter = 0.02f;
 
         [Tooltip("Length of the tracer streak, in seconds of bullet flight (330 m/s × 0.006 s ≈ 2 m).")]
@@ -44,10 +44,23 @@ namespace PrecisionRange.Shooting
         [Tooltip("Slow-motion factor when a full path is animated (analysis and replay).")]
         [SerializeField, Min(1f)] private float _pathSlowMotion = 25f;
 
+        [Tooltip("When a path is drawn from the rifle's muzzle, the distance down-range at which it joins the recorded path. "
+            + "Shots are resolved along the line of sight, which runs a few centimetres from the barrel.")]
+        [SerializeField, Min(0.1f)] private float _muzzleJoinDistance = 2.5f;
+
         private readonly List<TrajectoryLine> _lines = new List<TrajectoryLine>();
+
+        /// <summary>
+        /// How fast bullets move along their paths: 1 in live play, the replay speed during replay, 0 while it is paused.
+        /// </summary>
+        public float PlaybackRate { get; set; } = 1f;
         private int _activeCount;
 
-        public void Show(ShotRecord shot, TrajectoryStyle style, bool animate = true)
+        /// <param name="launchPoint">
+        /// Optional world position of the muzzle. When given, a path starts there and joins the recorded path a short
+        /// way down-range, so it visibly leaves the barrel. Only the drawing changes, never the recorded shot.
+        /// </param>
+        public void Show(ShotRecord shot, TrajectoryStyle style, bool animate = true, Vector3? launchPoint = null)
         {
             if (shot == null || shot.Trajectory.Count < 2)
             {
@@ -66,8 +79,20 @@ namespace PrecisionRange.Shooting
             }
             else
             {
-                line.BeginPath(shot, _pathSlowMotion, animate, _pathWidth, _pathColor, _settledPathColor);
+                line.BeginPath(shot, launchPoint, _muzzleJoinDistance, _pathSlowMotion, animate, _pathWidth, _pathColor, _settledPathColor);
             }
+        }
+
+        /// <summary>Real seconds from firing until the drawn bullet reaches the end of its path in the given style.</summary>
+        public float ArrivalDelay(ShotRecord shot, TrajectoryStyle style)
+        {
+            if (shot == null || shot.Trajectory.Count == 0)
+            {
+                return 0f;
+            }
+
+            float flightTime = (float)shot.Trajectory[shot.Trajectory.Count - 1].TimeOffsetSeconds;
+            return flightTime * (style == TrajectoryStyle.Tracer ? _tracerSlowMotion : _pathSlowMotion);
         }
 
         /// <summary>Hides every trajectory. The line objects are kept for reuse.</summary>
@@ -83,7 +108,7 @@ namespace PrecisionRange.Shooting
 
         private void Update()
         {
-            float deltaTime = Time.deltaTime;
+            float deltaTime = Time.deltaTime * Mathf.Max(0f, PlaybackRate);
             for (int i = 0; i < _activeCount; i++)
             {
                 _lines[i].Advance(deltaTime);
@@ -145,9 +170,14 @@ namespace PrecisionRange.Shooting
                 StartPlaying();
             }
 
-            public void BeginPath(ShotRecord shot, float slowMotion, bool animate, float width, Color color, Color settledColor)
+            public void BeginPath(ShotRecord shot, Vector3? launchPoint, float joinDistance, float slowMotion, bool animate, float width, Color color, Color settledColor)
             {
                 Load(shot);
+                if (launchPoint.HasValue)
+                {
+                    StartFrom(launchPoint.Value, joinDistance);
+                }
+
                 _isTracer = false;
                 _visibleFrom = 0f;
                 _slowMotion = slowMotion;
@@ -235,6 +265,28 @@ namespace PrecisionRange.Shooting
 
                 _flightTime = _times[_pointCount - 1];
                 _root.SetActive(true);
+            }
+
+            /// <summary>Replaces the start of the path with a straight run from the launch point to the first stored point past the join distance.</summary>
+            private void StartFrom(Vector3 launchPoint, float joinDistance)
+            {
+                Vector3 origin = _positions[0];
+                int join = 1;
+                while (join < _pointCount - 1 && Vector3.Distance(origin, _positions[join]) < joinDistance)
+                {
+                    join++;
+                }
+
+                int removed = join - 1;
+                for (int i = join; i < _pointCount; i++)
+                {
+                    _positions[i - removed] = _positions[i];
+                    _times[i - removed] = _times[i];
+                }
+
+                _pointCount -= removed;
+                _positions[0] = launchPoint;
+                _times[0] = 0f;
             }
 
             private void StartPlaying()

@@ -3,6 +3,7 @@ using PrecisionRange.App;
 using PrecisionRange.Domain.Ballistics;
 using PrecisionRange.Domain.Scoring;
 using PrecisionRange.Domain.Session;
+using PrecisionRange.Domain.Shots;
 using UnityEngine;
 
 namespace PrecisionRange.Tests.EditMode.Runtime
@@ -70,6 +71,18 @@ namespace PrecisionRange.Tests.EditMode.Runtime
 
             Assert.That(scenario.TargetDistanceMetres, Is.EqualTo(9.75d));
             Assert.That(scenario.ScoringRules.ZoneCount, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void Enclosure_MatchesTheBuiltRange()
+        {
+            RangeEnclosure enclosure = _configuration.CreateEnclosure();
+
+            Assert.That(enclosure.BoardHalfWidth, Is.EqualTo(0.6d).Within(1e-6));
+            Assert.That(enclosure.BoardHalfHeight, Is.EqualTo(0.6d).Within(1e-6));
+            Assert.That(enclosure.BackstopDistance, Is.EqualTo(1.35d).Within(1e-6));
+            Assert.That(enclosure.WallHalfSpacing, Is.EqualTo(2.9d).Within(1e-6));
+            Assert.That(enclosure.FloorBelowCentre, Is.EqualTo(1.5d).Within(1e-6));
         }
     }
 }

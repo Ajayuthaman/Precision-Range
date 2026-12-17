@@ -37,8 +37,14 @@ namespace PrecisionRange.Presentation
         [SerializeField] private TMP_Text _storageText;
 
         [Header("Buttons")]
+        [SerializeField] private Button _replayButton;
         [SerializeField] private Button _historyButton;
         [SerializeField] private Button _closeButton;
+
+        private SessionSnapshot _snapshot;
+
+        /// <summary>Raised with the session currently shown when the shooter asks to replay it.</summary>
+        public event Action<SessionSnapshot> ReplayRequested;
 
         public event Action HistoryRequested;
 
@@ -49,6 +55,7 @@ namespace PrecisionRange.Presentation
         /// <param name="storageNote">Where the session is kept, e.g. the local file it was saved to.</param>
         public void Show(SessionSnapshot snapshot, string storageNote)
         {
+            _snapshot = snapshot;
             ShotAnalysis analysis = ShotAnalyzer.Analyze(snapshot);
             CultureInfo invariant = CultureInfo.InvariantCulture;
 
@@ -80,14 +87,24 @@ namespace PrecisionRange.Presentation
 
         private void OnEnable()
         {
+            _replayButton.onClick.AddListener(OnReplayClicked);
             _historyButton.onClick.AddListener(OnHistoryClicked);
             _closeButton.onClick.AddListener(OnCloseClicked);
         }
 
         private void OnDisable()
         {
+            _replayButton.onClick.RemoveListener(OnReplayClicked);
             _historyButton.onClick.RemoveListener(OnHistoryClicked);
             _closeButton.onClick.RemoveListener(OnCloseClicked);
+        }
+
+        private void OnReplayClicked()
+        {
+            if (_snapshot != null)
+            {
+                ReplayRequested?.Invoke(_snapshot);
+            }
         }
 
         private void OnHistoryClicked() => HistoryRequested?.Invoke();

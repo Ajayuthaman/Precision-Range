@@ -154,7 +154,8 @@ namespace PrecisionRange.Domain.Session
             return _clock.IsExpired ? ShotRejectionReason.TimeExpired : ShotRejectionReason.None;
         }
 
-        public RecordShotResult TryRecordShot(MousePosition mousePosition, ShotOutcome outcome)
+        /// <param name="wasScoped">Whether the shooter was looking through the scope when firing.</param>
+        public RecordShotResult TryRecordShot(MousePosition mousePosition, ShotOutcome outcome, bool wasScoped = false)
         {
             if (outcome == null)
             {
@@ -174,7 +175,8 @@ namespace PrecisionRange.Domain.Session
                 _clock.ElapsedSeconds,
                 _utcNow(),
                 mousePosition,
-                outcome);
+                outcome,
+                wasScoped);
 
             _shots.Add(shot);
             TotalScore += shot.Points;

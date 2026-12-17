@@ -41,8 +41,15 @@ namespace PrecisionRange.App
         [SerializeField] private ResultsView _results;
         [SerializeField] private HistoryView _history;
 
+        [Header("Replay")]
+        [SerializeField] private ReplayView _replayView;
+        [SerializeField] private Camera _sideCamera;
+        [SerializeField] private Camera _targetCamera;
+        [SerializeField] private Camera _freeCamera;
+
         private RangeSessionController _controller;
         private ReviewController _review;
+        private ReplayController _replay;
 
         public RangeSessionController Controller => _controller;
 
@@ -72,12 +79,14 @@ namespace PrecisionRange.App
             float deltaTime = Time.deltaTime;
             _controller.Tick(deltaTime);
             _review.Tick(deltaTime);
+            _replay.Tick(deltaTime);
         }
 
         private void OnDestroy()
         {
             _controller?.Dispose();
             _review?.Dispose();
+            _replay?.Dispose();
         }
 
         private void CreateControllers()
@@ -89,11 +98,24 @@ namespace PrecisionRange.App
             _target.Build(scenario.ScoringRules);
             _impactMarkers.Initialize(targetPlane);
 
-            var resolver = new ShotResolver(new BallisticSimulator(scenario.Ballistics), targetPlane, scenario.ScoringRules);
+            var resolver = new ShotResolver(new BallisticSimulator(scenario.Ballistics), targetPlane, scenario.ScoringRules, _configuration.CreateEnclosure());
             var recorder = new SessionRecorder(_configuration.CreateSessionSettings(), _configuration.CreateShooter(), scenario);
             // Completed sessions live in the per-user data folder, e.g. %USERPROFILE%\AppData\LocalLow\<company>\Precision Range\Sessions.
             var store = new SessionHistoryStore(Path.Combine(Application.persistentDataPath, "Sessions"));
-            _review = new ReviewController(recorder, store, _hud, _results, _history);
+            _replay = new ReplayController(new ReplaySceneViews
+            {
+                Controls = _replayView,
+                Hud = _hud,
+                Rifle = _rifle,
+                CameraRig = _cameraRig,
+                ScopeOverlay = _scopeOverlay,
+                Trajectories = _trajectories,
+                ImpactMarkers = _impactMarkers,
+                SideCamera = _sideCamera,
+                TargetCamera = _targetCamera,
+                FreeCamera = _freeCamera,
+            });
+            _review = new ReviewController(recorder, store, _hud, _results, _history, _replay);
 
             var views = new RangeSceneViews
             {
@@ -106,6 +128,7 @@ namespace PrecisionRange.App
                 ImpactMarkers = _impactMarkers,
                 ConfirmDialog = _confirmDialog,
                 IsReviewOpen = () => _review.IsOpen,
+                IsReplayActive = () => _replay.IsActive,
             };
 
             var aimSway = new AimSway(_configuration.AimSway);
@@ -127,6 +150,10 @@ namespace PrecisionRange.App
             valid &= Require(_confirmDialog, nameof(_confirmDialog));
             valid &= Require(_results, nameof(_results));
             valid &= Require(_history, nameof(_history));
+            valid &= Require(_replayView, nameof(_replayView));
+            valid &= Require(_sideCamera, nameof(_sideCamera));
+            valid &= Require(_targetCamera, nameof(_targetCamera));
+            valid &= Require(_freeCamera, nameof(_freeCamera));
             return valid;
         }
 

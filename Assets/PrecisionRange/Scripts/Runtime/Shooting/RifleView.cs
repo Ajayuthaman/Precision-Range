@@ -66,10 +66,16 @@ namespace PrecisionRange.Shooting
         [SerializeField, Range(0f, 1f)] private float _boltVolume = 0.35f;
         [SerializeField, Min(0.1f)] private float _shellLifetimeSeconds = 1.2f;
 
+        [Header("Sound Overrides")]
+        [SerializeField] private AudioClip _gunshotClip;
+        [SerializeField] private AudioClip _boltOpenClip;
+        [SerializeField] private AudioClip _boltCloseClip;
+
         private readonly List<Shell> _shells = new List<Shell>();
         private Transform _shellContainer;
 
         private Vector3 _hipPosition;
+        private Vector3 _muzzleLocalPosition;
         private Vector3 _boltRestPosition;
         private Quaternion _boltRestRotation;
         private float _aimDownSightsBlend;
@@ -92,6 +98,22 @@ namespace PrecisionRange.Shooting
         private AudioClip _boltClose;
 
         public Transform Muzzle => _muzzle;
+
+        /// <summary>
+        /// Where the muzzle sits when the rifle is settled on <paramref name="aimPoint"/>, without recoil or sway.
+        /// Replay uses it to start each path at the barrel for any recorded shot, whether or not it has just been fired.
+        /// </summary>
+        /// <param name="eyePosition">Position of the shooter's eye (the rifle's parent).</param>
+        /// <param name="eyeRotation">Rotation of the eye at the time of the shot.</param>
+        /// <param name="aimDownSightsBlend">0 = held at the hip, 1 = scope at the eye.</param>
+        public Vector3 SettledMuzzlePosition(Vector3 aimPoint, Vector3 eyePosition, Quaternion eyeRotation, float aimDownSightsBlend)
+        {
+            Vector3 holdPosition = Vector3.Lerp(_hipPosition, _aimDownSightsPosition, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(aimDownSightsBlend)));
+            Vector3 pivot = eyePosition + (eyeRotation * holdPosition);
+            Vector3 toAim = aimPoint - pivot;
+            Quaternion rotation = toAim.sqrMagnitude > 0.0001f ? Quaternion.LookRotation(toAim, eyeRotation * Vector3.up) : eyeRotation;
+            return pivot + (rotation * _muzzleLocalPosition);
+        }
 
         /// <summary>False while the bolt is being worked; a bolt-action rifle can't fire again until a round is chambered.</summary>
         public bool IsReady => _boltPhase == BoltPhase.Ready;
@@ -138,14 +160,15 @@ namespace PrecisionRange.Shooting
         private void Awake()
         {
             _hipPosition = transform.localPosition;
+            _muzzleLocalPosition = transform.InverseTransformPoint(_muzzle.position);
             _aimRotation = transform.rotation;
             _previousTargetRotation = _aimRotation;
             _boltRestPosition = _bolt.localPosition;
             _boltRestRotation = _bolt.localRotation;
 
-            _gunshot = GunshotSound.Create();
-            _boltOpen = BoltSound.CreateOpen();
-            _boltClose = BoltSound.CreateClose();
+            _gunshot = _gunshotClip != null ? _gunshotClip : GunshotSound.Create();
+            _boltOpen = _boltOpenClip != null ? _boltOpenClip : BoltSound.CreateOpen();
+            _boltClose = _boltCloseClip != null ? _boltCloseClip : BoltSound.CreateClose();
 
             // Ejected cases fly in world space, so they must not be children of the moving rifle.
             _shellContainer = new GameObject("Ejected Cases").transform;
@@ -156,9 +179,9 @@ namespace PrecisionRange.Shooting
 
         private void OnDestroy()
         {
-            DestroyIfSet(_gunshot);
-            DestroyIfSet(_boltOpen);
-            DestroyIfSet(_boltClose);
+            DestroyIfGenerated(_gunshot, _gunshotClip);
+            DestroyIfGenerated(_boltOpen, _boltOpenClip);
+            DestroyIfGenerated(_boltClose, _boltCloseClip);
             if (_shellContainer != null)
             {
                 Destroy(_shellContainer.gameObject);
@@ -373,11 +396,11 @@ namespace PrecisionRange.Shooting
         private static Vector3 WrapAngles(Vector3 angles) =>
             new Vector3(Mathf.DeltaAngle(0f, angles.x), Mathf.DeltaAngle(0f, angles.y), Mathf.DeltaAngle(0f, angles.z));
 
-        private static void DestroyIfSet(Object target)
+        private static void DestroyIfGenerated(AudioClip clip, AudioClip assigned)
         {
-            if (target != null)
+            if (clip != null && clip != assigned)
             {
-                Destroy(target);
+                Destroy(clip);
             }
         }
 

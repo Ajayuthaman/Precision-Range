@@ -54,5 +54,11 @@ namespace PrecisionRange.Domain.Shots
         public Vector2D? ImpactLocal { get; }
 
         public ZoneScore Score { get; }
+
+        /// <summary>
+        /// Where the bullet came to rest: the target board for shots that hit it, otherwise the backstop, a wall or
+        /// the floor. This is the last point of the recorded path.
+        /// </summary>
+        public Vector3D StopPoint => Trajectory.Count > 0 ? Trajectory[Trajectory.Count - 1].Position : ImpactPoint ?? AimPoint;
     }
 }

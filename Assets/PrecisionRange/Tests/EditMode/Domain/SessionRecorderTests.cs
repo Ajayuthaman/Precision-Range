@@ -65,6 +65,19 @@ namespace PrecisionRange.Tests.EditMode.Domain
         }
 
         [Test]
+        public void ScopedState_IsRecordedWithTheShot()
+        {
+            SessionRecorder recorder = DomainTestData.CreateRecorder();
+            recorder.Start();
+
+            ShotRecord hip = recorder.TryRecordShot(DomainTestData.AnyMouse, DomainTestData.OutcomeAt(0d, 0d)).Shot;
+            ShotRecord scoped = recorder.TryRecordShot(DomainTestData.AnyMouse, DomainTestData.OutcomeAt(0d, 0d), wasScoped: true).Shot;
+
+            Assert.That(hip.WasScoped, Is.False);
+            Assert.That(scoped.WasScoped, Is.True);
+        }
+
+        [Test]
         public void ShotRecorded_IsRaisedForEachAcceptedShot()
         {
             SessionRecorder recorder = DomainTestData.CreateRecorder();

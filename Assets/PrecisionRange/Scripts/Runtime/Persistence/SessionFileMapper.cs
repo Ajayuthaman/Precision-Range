@@ -128,6 +128,7 @@ namespace PrecisionRange.Persistence
                 ImpactY = impactLocal.Y,
                 Zone = shot.ZoneNumber,
                 Points = shot.Points,
+                Scoped = shot.WasScoped,
                 Trajectory = shot.Trajectory
                     .Select(point => new TrajectoryPointDto { T = point.TimeOffsetSeconds, X = point.Position.X, Y = point.Position.Y, Z = point.Position.Z })
                     .ToArray(),
@@ -150,7 +151,7 @@ namespace PrecisionRange.Persistence
                 new ZoneScore(dto.Zone, dto.Points));
 
             var mouse = new MousePosition(new Vector2D(dto.MousePixelX, dto.MousePixelY), new Vector2D(dto.MouseViewportX, dto.MouseViewportY));
-            return new ShotRecord(Guid.Parse(dto.ShotId), sessionId, dto.ShotNumber, dto.ElapsedSeconds, ParseTime(dto.FiredAtUtc), mouse, outcome);
+            return new ShotRecord(Guid.Parse(dto.ShotId), sessionId, dto.ShotNumber, dto.ElapsedSeconds, ParseTime(dto.FiredAtUtc), mouse, outcome, dto.Scoped);
         }
 
         private static Vector3Dto ToDto(Vector3D value) => new Vector3Dto { X = value.X, Y = value.Y, Z = value.Z };

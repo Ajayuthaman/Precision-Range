@@ -14,7 +14,8 @@ namespace PrecisionRange.Domain.Shots
             double elapsedSeconds,
             DateTime firedAtUtc,
             MousePosition mousePosition,
-            ShotOutcome outcome)
+            ShotOutcome outcome,
+            bool wasScoped = false)
         {
             if (shotNumber < 1)
             {
@@ -33,6 +34,7 @@ namespace PrecisionRange.Domain.Shots
             FiredAtUtc = firedAtUtc;
             MousePosition = mousePosition;
             Outcome = outcome ?? throw new ArgumentNullException(nameof(outcome));
+            WasScoped = wasScoped;
         }
 
         public Guid ShotId { get; }
@@ -50,6 +52,9 @@ namespace PrecisionRange.Domain.Shots
         public MousePosition MousePosition { get; }
 
         public ShotOutcome Outcome { get; }
+
+        /// <summary>Whether the shot was fired looking through the scope; replay uses it to show the same view.</summary>
+        public bool WasScoped { get; }
 
         public IReadOnlyList<TrajectoryPoint> Trajectory => Outcome.Trajectory;
 
