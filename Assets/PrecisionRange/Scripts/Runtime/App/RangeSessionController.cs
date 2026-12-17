@@ -20,6 +20,9 @@ namespace PrecisionRange.App
         public TrajectoryView Trajectories;
         public ImpactMarkerView ImpactMarkers;
         public ConfirmDialogView ConfirmDialog;
+
+        /// <summary>True while the results or history panel is open.</summary>
+        public Func<bool> IsReviewOpen;
     }
 
     /// <summary>
@@ -32,6 +35,7 @@ namespace PrecisionRange.App
         private readonly ShotResolver _resolver;
         private readonly TargetPlane _targetPlane;
         private readonly ShooterInput _input;
+        private readonly AimSway _aimSway;
         private readonly RangeSceneViews _views;
 
         public RangeSessionController(
@@ -39,17 +43,18 @@ namespace PrecisionRange.App
             ShotResolver resolver,
             TargetPlane targetPlane,
             ShooterInput input,
+            AimSway aimSway,
             RangeSceneViews views)
         {
             _recorder = recorder ?? throw new ArgumentNullException(nameof(recorder));
             _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
             _targetPlane = targetPlane ?? throw new ArgumentNullException(nameof(targetPlane));
             _input = input ?? throw new ArgumentNullException(nameof(input));
+            _aimSway = aimSway ?? throw new ArgumentNullException(nameof(aimSway));
             _views = views ?? throw new ArgumentNullException(nameof(views));
 
             _recorder.StateChanged += OnStateChanged;
             _recorder.ShotRecorded += OnShotRecorded;
-            _recorder.SessionCompleted += OnSessionCompleted;
             _views.Hud.StartRequested += StartSession;
             _views.Hud.PauseRequested += PauseSession;
             _views.Hud.ResumeRequested += ResumeSession;
@@ -57,7 +62,7 @@ namespace PrecisionRange.App
             _views.Hud.EndRequested += EndSession;
 
             _views.Hud.SetShooter(_recorder.Shooter.DisplayName, _recorder.Shooter.ShooterId);
-            _views.Hud.SetLastShot("—");
+            _views.Hud.SetLastShot(AnalysisText.NotAvailable);
             _views.Hud.SetMessage(SessionText.StateMessage(_recorder.State));
             RefreshHud();
         }
@@ -71,7 +76,7 @@ namespace PrecisionRange.App
         public void Tick(float deltaTime)
         {
             _recorder.Tick(deltaTime);
-            UpdateAiming();
+            UpdateAiming(deltaTime);
             RefreshHud();
         }
 
@@ -120,7 +125,6 @@ namespace PrecisionRange.App
         {
             _recorder.StateChanged -= OnStateChanged;
             _recorder.ShotRecorded -= OnShotRecorded;
-            _recorder.SessionCompleted -= OnSessionCompleted;
             _views.Hud.StartRequested -= StartSession;
             _views.Hud.PauseRequested -= PauseSession;
             _views.Hud.ResumeRequested -= ResumeSession;
@@ -135,29 +139,37 @@ namespace PrecisionRange.App
             _recorder.Restart();
         }
 
-        private void UpdateAiming()
+        private void UpdateAiming(float deltaTime)
         {
             PointerInput pointer = _input.Read();
+            CameraRig cameraRig = _views.CameraRig;
             if (!pointer.HasPointer)
             {
                 _views.CameraRig.SetScope(false, Vector3.zero);
                 return;
             }
 
-            // Aiming is active whenever the cursor is over the range itself and no dialog is open.
-            bool aiming = !pointer.IsOverInterface && !_views.ConfirmDialog.IsOpen;
-            Ray aimRay = _views.CameraRig.GetAimRay(pointer.Viewport);
+            // Aiming is active whenever the cursor is over the range itself and no dialog or review panel is open.
+            bool aiming = !pointer.IsOverInterface && !_views.ConfirmDialog.IsOpen && !_views.IsReviewOpen();
+            float shouldered = cameraRig.ScopeBlend;
+
+            // Breathing moves the real aim: the shot, the rifle, the crosshair and the scope all use this swayed ray.
+            Vector2 sway = _aimSway.Update(deltaTime, shouldered > 0.5f, aiming && pointer.HoldBreath);
+            Ray aimRay = cameraRig.GetAimRay(pointer.Viewport, sway);
             Vector3D aimPoint = ResolveAimPoint(aimRay);
 
             _views.Rifle.AimAt(aimPoint.ToUnity());
-            _views.CameraRig.SetScope(aiming && pointer.ScopeHeld, aimRay.direction);
+            cameraRig.SetScope(aiming && pointer.ScopeHeld, aimRay.direction);
 
-            bool scoped = _views.CameraRig.IsScoped;
-            float shouldered = _views.CameraRig.ScopeBlend;
+            bool scoped = cameraRig.IsScoped;
             _views.Rifle.SetAimDownSights(shouldered);
             _views.Rifle.SetModelVisible(!scoped);
             _views.ScopeOverlay.SetVisible(scoped);
-            _views.Crosshair.Render(pointer.Pixels, aiming && shouldered < 0.3f);
+
+            Rect screen = cameraRig.Camera.pixelRect;
+            Vector2 aimViewport = cameraRig.GetAimViewport(pointer.Viewport, sway);
+            var crosshairPosition = new Vector2(screen.x + (aimViewport.x * screen.width), screen.y + (aimViewport.y * screen.height));
+            _views.Crosshair.Render(crosshairPosition, aiming && shouldered < 0.3f);
             Cursor.visible = !aiming;
 
             // A bolt-action rifle can't fire again until the next round is chambered; clicks during that
@@ -203,19 +215,25 @@ namespace PrecisionRange.App
 
         private void RefreshHud()
         {
-            _views.Hud.Render(_recorder.State, _recorder.RemainingSeconds, _recorder.ShotCount, _recorder.Settings.MaxShots, _recorder.TotalScore);
+            _views.Hud.Render(
+                _recorder.State,
+                _recorder.RemainingSeconds,
+                _recorder.Settings.TimeLimitSeconds,
+                _recorder.ShotCount,
+                _recorder.Settings.MaxShots,
+                _recorder.TotalScore);
         }
 
         private void ClearShotVisuals()
         {
             _views.Trajectories.Clear();
             _views.ImpactMarkers.Clear();
-            _views.Hud.SetLastShot("—");
+            _views.Hud.SetLastShot(AnalysisText.NotAvailable);
         }
 
         private void OnStateChanged(SessionState previous, SessionState current)
         {
-            // Completion has its own, more detailed message.
+            // Completion has its own, more detailed message, written once the session has been saved.
             if (current != SessionState.Completed)
             {
                 _views.Hud.SetMessage(SessionText.StateMessage(current));
@@ -229,11 +247,6 @@ namespace PrecisionRange.App
             string description = SessionText.DescribeShot(shot);
             _views.Hud.SetLastShot(description);
             _views.Hud.SetMessage(description);
-        }
-
-        private void OnSessionCompleted(SessionSnapshot snapshot)
-        {
-            _views.Hud.SetMessage(SessionText.Completion(snapshot));
         }
     }
 }

@@ -1,8 +1,10 @@
 using System;
+using System.IO;
 using PrecisionRange.Domain.Ballistics;
 using PrecisionRange.Domain.Geometry;
 using PrecisionRange.Domain.Session;
 using PrecisionRange.Domain.Shots;
+using PrecisionRange.Persistence;
 using PrecisionRange.Presentation;
 using PrecisionRange.Shooting;
 using PrecisionRange.Targets;
@@ -35,7 +37,12 @@ namespace PrecisionRange.App
         [SerializeField] private ScopeOverlayView _scopeOverlay;
         [SerializeField] private ConfirmDialogView _confirmDialog;
 
+        [Header("Review")]
+        [SerializeField] private ResultsView _results;
+        [SerializeField] private HistoryView _history;
+
         private RangeSessionController _controller;
+        private ReviewController _review;
 
         public RangeSessionController Controller => _controller;
 
@@ -49,7 +56,7 @@ namespace PrecisionRange.App
 
             try
             {
-                _controller = CreateController();
+                CreateControllers();
             }
             catch (Exception exception)
             {
@@ -62,15 +69,18 @@ namespace PrecisionRange.App
 
         private void Update()
         {
-            _controller.Tick(Time.deltaTime);
+            float deltaTime = Time.deltaTime;
+            _controller.Tick(deltaTime);
+            _review.Tick(deltaTime);
         }
 
         private void OnDestroy()
         {
             _controller?.Dispose();
+            _review?.Dispose();
         }
 
-        private RangeSessionController CreateController()
+        private void CreateControllers()
         {
             TargetPlane targetPlane = _target.CreatePlane();
             double targetDistance = Vector3.Distance(_rifle.Muzzle.position, _target.transform.position);
@@ -81,6 +91,10 @@ namespace PrecisionRange.App
 
             var resolver = new ShotResolver(new BallisticSimulator(scenario.Ballistics), targetPlane, scenario.ScoringRules);
             var recorder = new SessionRecorder(_configuration.CreateSessionSettings(), _configuration.CreateShooter(), scenario);
+            // Completed sessions live in the per-user data folder, e.g. %USERPROFILE%\AppData\LocalLow\<company>\Precision Range\Sessions.
+            var store = new SessionHistoryStore(Path.Combine(Application.persistentDataPath, "Sessions"));
+            _review = new ReviewController(recorder, store, _hud, _results, _history);
+
             var views = new RangeSceneViews
             {
                 CameraRig = _cameraRig,
@@ -91,9 +105,11 @@ namespace PrecisionRange.App
                 Trajectories = _trajectories,
                 ImpactMarkers = _impactMarkers,
                 ConfirmDialog = _confirmDialog,
+                IsReviewOpen = () => _review.IsOpen,
             };
 
-            return new RangeSessionController(recorder, resolver, targetPlane, new ShooterInput(_cameraRig.Camera), views);
+            var aimSway = new AimSway(_configuration.AimSway);
+            _controller = new RangeSessionController(recorder, resolver, targetPlane, new ShooterInput(_cameraRig.Camera), aimSway, views);
         }
 
         private bool HasAllReferences()
@@ -109,6 +125,8 @@ namespace PrecisionRange.App
             valid &= Require(_crosshair, nameof(_crosshair));
             valid &= Require(_scopeOverlay, nameof(_scopeOverlay));
             valid &= Require(_confirmDialog, nameof(_confirmDialog));
+            valid &= Require(_results, nameof(_results));
+            valid &= Require(_history, nameof(_history));
             return valid;
         }
 

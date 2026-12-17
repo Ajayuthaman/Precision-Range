@@ -7,9 +7,10 @@ namespace PrecisionRange.Shooting
     /// <summary>Mouse state for one frame.</summary>
     public readonly struct PointerInput
     {
-        public PointerInput(Vector2 pixels, Vector2 viewport, bool isOverInterface, bool firePressed, bool scopeHeld)
+        public PointerInput(Vector2 pixels, Vector2 viewport, bool isOverInterface, bool firePressed, bool scopeHeld, bool holdBreath)
         {
             HasPointer = true;
+            HoldBreath = holdBreath;
             Pixels = pixels;
             Viewport = viewport;
             IsOverInterface = isOverInterface;
@@ -33,9 +34,12 @@ namespace PrecisionRange.Shooting
 
         /// <summary>Right button is held.</summary>
         public bool ScopeHeld { get; }
+
+        /// <summary>Shift is held to steady the aim.</summary>
+        public bool HoldBreath { get; }
     }
 
-    /// <summary>Reads the mouse through the Input System.</summary>
+    /// <summary>Reads the mouse (aim, fire, scope) and Shift (hold breath) through the Input System.</summary>
     public sealed class ShooterInput
     {
         private readonly Camera _camera;
@@ -63,7 +67,14 @@ namespace PrecisionRange.Shooting
                 new Vector2(viewport.x, viewport.y),
                 overInterface,
                 mouse.leftButton.wasPressedThisFrame,
-                mouse.rightButton.isPressed);
+                mouse.rightButton.isPressed,
+                IsHoldBreathPressed());
+        }
+
+        private static bool IsHoldBreathPressed()
+        {
+            Keyboard keyboard = Keyboard.current;
+            return keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
         }
     }
 }

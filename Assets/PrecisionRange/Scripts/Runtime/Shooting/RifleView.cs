@@ -5,8 +5,9 @@ namespace PrecisionRange.Shooting
 {
     /// <summary>
     /// First-person bolt-action rifle with procedural handling: it tracks the aim point with a little inertia,
-    /// sways with mouse movement and breathing, kicks back on a spring when fired, cycles its bolt and ejects
-    /// the spent case, and comes up to the eye when the scope is raised.
+    /// sways with mouse movement, kicks back on a spring when fired, cycles its bolt and ejects the spent case,
+    /// and comes up to the eye when the scope is raised. Breathing is not animated here: it moves the aim point
+    /// itself (see <see cref="AimSway"/>), and the rifle follows the aim, so rifle, crosshair and shot stay together.
     /// Everything here is presentation. A shot's path is resolved from the muzzle position and aim point by
     /// the domain, so none of this motion can change where a bullet lands.
     /// </summary>
@@ -41,9 +42,6 @@ namespace PrecisionRange.Shooting
         [Tooltip("Degrees of sway per degree-per-second of mouse movement.")]
         [SerializeField, Min(0f)] private float _movementSway = 0.02f;
         [SerializeField, Min(0f)] private float _maxSwayDegrees = 4f;
-        [SerializeField, Min(0f)] private float _breathingDegrees = 0.35f;
-        [SerializeField, Min(0f)] private float _breathingMetres = 0.0015f;
-        [SerializeField, Min(0.01f)] private float _breathingRate = 0.22f;
 
         [Header("Recoil")]
         [Tooltip("Initial velocity of the rifle when fired, in metres per second (x right, y up, z forward).")]
@@ -84,7 +82,6 @@ namespace PrecisionRange.Shooting
         private SpringVector3 _recoilPosition;
         private SpringVector3 _recoilRotation;
         private SpringVector3 _sway;
-        private float _breathingTime;
 
         private BoltPhase _boltPhase = BoltPhase.Ready;
         private float _boltPhaseTime;
@@ -208,18 +205,12 @@ namespace PrecisionRange.Shooting
             _recoilPosition.Step(Vector3.zero, _springStiffness, _springDamping, deltaTime);
             _recoilRotation.Step(Vector3.zero, _springStiffness, _springDamping, deltaTime);
 
-            // Breathing is a slow figure-of-eight, reduced when the rifle is shouldered for the scope.
-            _breathingTime += deltaTime * _breathingRate * Mathf.PI * 2f;
-            float breathingScale = 1f - (0.7f * _aimDownSightsBlend);
-            var breathingAngles = new Vector3(Mathf.Sin(_breathingTime), Mathf.Sin(_breathingTime * 0.5f) * 0.6f, 0f) * (_breathingDegrees * breathingScale);
-            var breathingOffset = new Vector3(Mathf.Sin(_breathingTime * 0.5f), Mathf.Sin(_breathingTime), 0f) * (_breathingMetres * breathingScale);
-
             Vector3 holdPosition = Vector3.Lerp(_hipPosition, _aimDownSightsPosition, Mathf.SmoothStep(0f, 1f, _aimDownSightsBlend));
-            Quaternion offsetRotation = Quaternion.Euler(_recoilRotation.Value + _sway.Value + breathingAngles);
+            Quaternion offsetRotation = Quaternion.Euler(_recoilRotation.Value + _sway.Value);
             transform.rotation = _aimRotation * offsetRotation;
 
-            // Recoil and breathing offsets are expressed along the rifle's own axes (back = towards the shoulder).
-            Vector3 localOffset = transform.localRotation * (_recoilPosition.Value + breathingOffset);
+            // The recoil offset is expressed along the rifle's own axes (back = towards the shoulder).
+            Vector3 localOffset = transform.localRotation * _recoilPosition.Value;
             transform.localPosition = holdPosition + localOffset;
         }
 

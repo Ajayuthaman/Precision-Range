@@ -3,6 +3,7 @@ using System.Linq;
 using PrecisionRange.Domain.Ballistics;
 using PrecisionRange.Domain.Scoring;
 using PrecisionRange.Domain.Session;
+using PrecisionRange.Shooting;
 using UnityEngine;
 
 namespace PrecisionRange.App
@@ -33,6 +34,11 @@ namespace PrecisionRange.App
         [SerializeField, Min(0.0001f)] private float _timeStepSeconds = 0.0005f;
         [SerializeField, Min(0.1f)] private float _maxFlightTimeSeconds = 2f;
         [SerializeField, Range(2, 200)] private int _trajectorySamples = 24;
+
+        [Header("Aim sway (breathing). Hold Shift in play to hold breath.")]
+        [SerializeField] private AimSwaySettings _aimSway = new AimSwaySettings();
+
+        public AimSwaySettings AimSway => _aimSway ?? (_aimSway = new AimSwaySettings());
 
         public SessionSettings CreateSessionSettings() => new SessionSettings(_timeLimitSeconds, _maxShots);
 

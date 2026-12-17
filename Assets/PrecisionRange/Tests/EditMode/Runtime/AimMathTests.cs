@@ -38,6 +38,29 @@ namespace PrecisionRange.Tests.EditMode.Runtime
         }
 
         [Test]
+        public void DirectionToViewport_InvertsViewportDirection()
+        {
+            var viewport = new Vector2(0.73f, 0.21f);
+
+            Vector3 direction = AimMath.LocalViewportDirection(viewport, 35f, 16f / 9f);
+            Vector2 back = AimMath.LocalDirectionToViewport(direction, 35f, 16f / 9f);
+
+            Assert.That(back.x, Is.EqualTo(viewport.x).Within(1e-5f));
+            Assert.That(back.y, Is.EqualTo(viewport.y).Within(1e-5f));
+        }
+
+        [Test]
+        public void ApplyOffset_TurnsUpAndRight()
+        {
+            Vector3 turned = AimMath.ApplyOffset(Vector3.forward, new Vector2(1f, 2f));
+
+            float pitchUp = Mathf.Atan2(turned.y, new Vector2(turned.x, turned.z).magnitude) * Mathf.Rad2Deg;
+            float yawRight = Mathf.Atan2(turned.x, turned.z) * Mathf.Rad2Deg;
+            Assert.That(pitchUp, Is.EqualTo(1f).Within(0.02f));
+            Assert.That(yawRight, Is.EqualTo(2f).Within(0.02f));
+        }
+
+        [Test]
         public void MatchesUnityCameraProjection()
         {
             var cameraObject = new GameObject("Test Camera");

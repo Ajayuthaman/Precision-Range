@@ -18,5 +18,19 @@ namespace PrecisionRange.Shooting
                 1f);
             return direction.normalized;
         }
+
+        /// <summary>Inverse of <see cref="LocalViewportDirection"/>: where a camera-space direction appears in the viewport.</summary>
+        public static Vector2 LocalDirectionToViewport(Vector3 localDirection, float verticalFieldOfView, float aspect)
+        {
+            float halfHeight = Mathf.Tan(verticalFieldOfView * 0.5f * Mathf.Deg2Rad);
+            float z = Mathf.Max(localDirection.z, 1e-6f);
+            return new Vector2(
+                (((localDirection.x / z) / (halfHeight * aspect)) + 1f) * 0.5f,
+                (((localDirection.y / z) / halfHeight) + 1f) * 0.5f);
+        }
+
+        /// <summary>Turns a camera-space direction by an aim offset (x = degrees up, y = degrees right).</summary>
+        public static Vector3 ApplyOffset(Vector3 localDirection, Vector2 offsetDegrees) =>
+            Quaternion.Euler(-offsetDegrees.x, offsetDegrees.y, 0f) * localDirection;
     }
 }

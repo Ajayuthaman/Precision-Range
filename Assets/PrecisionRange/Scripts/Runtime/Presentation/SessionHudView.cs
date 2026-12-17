@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PrecisionRange.Domain.Session;
 using TMPro;
 using UnityEngine;
@@ -13,6 +14,10 @@ namespace PrecisionRange.Presentation
     [DisallowMultipleComponent]
     public sealed class SessionHudView : MonoBehaviour
     {
+        // Remaining time below which the countdown turns amber, then red.
+        private const double WarningSeconds = 10d;
+        private const double CriticalSeconds = 5d;
+
         [Header("Status")]
         [SerializeField] private TMP_Text _shooterText;
         [SerializeField] private TMP_Text _statusText;
@@ -20,9 +25,15 @@ namespace PrecisionRange.Presentation
 
         [Header("Values")]
         [SerializeField] private TMP_Text _timeText;
+        [SerializeField] private Image _timeBar;
         [SerializeField] private TMP_Text _shotsText;
+        [SerializeField] private Image _shotPipTemplate;
+        [SerializeField] private RectTransform _shotPipContainer;
         [SerializeField] private TMP_Text _scoreText;
         [SerializeField] private TMP_Text _lastShotText;
+
+        [Header("Messages")]
+        [SerializeField] private GameObject _messageToast;
         [SerializeField] private TMP_Text _messageText;
 
         [Header("Controls")]
@@ -31,6 +42,23 @@ namespace PrecisionRange.Presentation
         [SerializeField] private Button _resumeButton;
         [SerializeField] private Button _restartButton;
         [SerializeField] private Button _endButton;
+
+        [Header("Review")]
+        [SerializeField] private Button _resultsButton;
+        [SerializeField] private Button _historyButton;
+
+        [Header("Colours")]
+        [SerializeField] private Color _timeNormalColor = UiPalette.Text;
+        [SerializeField] private Color _timeWarningColor = UiPalette.Warning;
+        [SerializeField] private Color _timeCriticalColor = UiPalette.Danger;
+        [SerializeField] private Color _pipFiredColor = UiPalette.Accent;
+        [SerializeField] private Color _pipRemainingColor = UiPalette.Slate;
+        [SerializeField] private Color _readyStatusColor = UiPalette.SlateLight;
+        [SerializeField] private Color _runningStatusColor = UiPalette.Accent;
+        [SerializeField] private Color _pausedStatusColor = UiPalette.Warning;
+        [SerializeField] private Color _completeStatusColor = UiPalette.Info;
+
+        private readonly List<Image> _shotPips = new List<Image>();
 
         // Last values written to the texts. Texts are only rewritten when a value changes, which keeps the
         // per-frame refresh free of string allocations.
@@ -50,14 +78,20 @@ namespace PrecisionRange.Presentation
 
         public event Action EndRequested;
 
+        public event Action ResultsRequested;
+
+        public event Action HistoryRequested;
+
         public void SetShooter(string displayName, string shooterId)
         {
             _shooterText.text = $"{displayName}  ·  {shooterId}";
         }
 
+        /// <summary>Shows a message in the toast above the controls; an empty message hides the toast.</summary>
         public void SetMessage(string message)
         {
             _messageText.text = message;
+            _messageToast.SetActive(!string.IsNullOrEmpty(message));
         }
 
         public void SetLastShot(string description)
@@ -65,7 +99,14 @@ namespace PrecisionRange.Presentation
             _lastShotText.text = description;
         }
 
-        public void Render(SessionState state, double remainingSeconds, int shotCount, int maxShots, int score)
+        /// <summary>Review buttons are offered only between sessions, so reviewing never interrupts shooting.</summary>
+        public void SetReviewAvailability(bool resultsAvailable, bool historyAvailable)
+        {
+            _resultsButton.interactable = resultsAvailable;
+            _historyButton.interactable = historyAvailable;
+        }
+
+        public void Render(SessionState state, double remainingSeconds, double timeLimitSeconds, int shotCount, int maxShots, int score)
         {
             if (_shownState != state)
             {
@@ -80,6 +121,16 @@ namespace PrecisionRange.Presentation
             {
                 _shownTenths = tenths;
                 _timeText.SetText("{0:1}", tenths / 10f);
+                _timeBar.fillAmount = timeLimitSeconds > 0d ? (float)(remainingSeconds / timeLimitSeconds) : 0f;
+
+                Color timeColor = remainingSeconds <= CriticalSeconds ? _timeCriticalColor
+                    : remainingSeconds <= WarningSeconds ? _timeWarningColor
+                    : _timeNormalColor;
+
+                // Only warn while the clock is actually counting; a fresh session shows the neutral colour.
+                bool counting = state == SessionState.Running || state == SessionState.Paused;
+                _timeText.color = counting ? timeColor : _timeNormalColor;
+                _timeBar.color = counting && remainingSeconds <= WarningSeconds ? timeColor : _pipFiredColor;
             }
 
             if (shotCount != _shownShots || maxShots != _shownMaxShots)
@@ -87,6 +138,7 @@ namespace PrecisionRange.Presentation
                 _shownShots = shotCount;
                 _shownMaxShots = maxShots;
                 _shotsText.SetText("{0} / {1}", shotCount, maxShots);
+                UpdatePips(shotCount, maxShots);
             }
 
             if (score != _shownScore)
@@ -96,6 +148,11 @@ namespace PrecisionRange.Presentation
             }
         }
 
+        private void Awake()
+        {
+            _shotPipTemplate.gameObject.SetActive(false);
+        }
+
         private void OnEnable()
         {
             _startButton.onClick.AddListener(OnStartClicked);
@@ -103,6 +160,8 @@ namespace PrecisionRange.Presentation
             _resumeButton.onClick.AddListener(OnResumeClicked);
             _restartButton.onClick.AddListener(OnRestartClicked);
             _endButton.onClick.AddListener(OnEndClicked);
+            _resultsButton.onClick.AddListener(OnResultsClicked);
+            _historyButton.onClick.AddListener(OnHistoryClicked);
         }
 
         private void OnDisable()
@@ -112,6 +171,26 @@ namespace PrecisionRange.Presentation
             _resumeButton.onClick.RemoveListener(OnResumeClicked);
             _restartButton.onClick.RemoveListener(OnRestartClicked);
             _endButton.onClick.RemoveListener(OnEndClicked);
+            _resultsButton.onClick.RemoveListener(OnResultsClicked);
+            _historyButton.onClick.RemoveListener(OnHistoryClicked);
+        }
+
+        /// <summary>One pip per allowed shot, created on first use so any configured shot limit is drawn correctly.</summary>
+        private void UpdatePips(int shotCount, int maxShots)
+        {
+            while (_shotPips.Count < maxShots)
+            {
+                Image pip = Instantiate(_shotPipTemplate, _shotPipContainer);
+                pip.name = $"Shot Pip {_shotPips.Count + 1}";
+                pip.gameObject.SetActive(true);
+                _shotPips.Add(pip);
+            }
+
+            for (int i = 0; i < _shotPips.Count; i++)
+            {
+                _shotPips[i].gameObject.SetActive(i < maxShots);
+                _shotPips[i].color = i < shotCount ? _pipFiredColor : _pipRemainingColor;
+            }
         }
 
         private void ApplyState(SessionState state)
@@ -124,20 +203,23 @@ namespace PrecisionRange.Presentation
             _resumeButton.interactable = state == SessionState.Paused;
             _restartButton.interactable = state != SessionState.Idle;
             _endButton.interactable = state == SessionState.Running || state == SessionState.Paused;
+
+            // Force the time colours to be re-evaluated for the new state.
+            _shownTenths = -1;
         }
 
-        private static Color StatusColor(SessionState state)
+        private Color StatusColor(SessionState state)
         {
             switch (state)
             {
                 case SessionState.Running:
-                    return UiPalette.Accent;
+                    return _runningStatusColor;
                 case SessionState.Paused:
-                    return UiPalette.Warning;
+                    return _pausedStatusColor;
                 case SessionState.Completed:
-                    return UiPalette.Info;
+                    return _completeStatusColor;
                 default:
-                    return UiPalette.SlateLight;
+                    return _readyStatusColor;
             }
         }
 
@@ -150,5 +232,9 @@ namespace PrecisionRange.Presentation
         private void OnRestartClicked() => RestartRequested?.Invoke();
 
         private void OnEndClicked() => EndRequested?.Invoke();
+
+        private void OnResultsClicked() => ResultsRequested?.Invoke();
+
+        private void OnHistoryClicked() => HistoryRequested?.Invoke();
     }
 }

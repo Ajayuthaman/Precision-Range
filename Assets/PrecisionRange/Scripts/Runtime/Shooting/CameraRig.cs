@@ -45,11 +45,25 @@ namespace PrecisionRange.Shooting
         /// <summary>True once the rifle is at the eye; from here the view is through the scope.</summary>
         public bool IsScoped => _scopeProgress >= ShoulderedAt;
 
-        /// <summary>Ray from the eye through a viewport point of the unzoomed view.</summary>
-        public Ray GetAimRay(Vector2 viewport)
+        /// <summary>Ray from the eye through a viewport point of the unzoomed view, turned by the aim sway.</summary>
+        public Ray GetAimRay(Vector2 viewport, Vector2 swayDegrees)
+        {
+            return new Ray(transform.position, _baseRotation * SwayedLocalDirection(viewport, swayDegrees));
+        }
+
+        /// <summary>
+        /// Where the swayed aim sits in the unzoomed view (0..1). The crosshair is drawn here, so it always shows
+        /// exactly where a shot would go, and the recoil kick of the camera doesn't move it.
+        /// </summary>
+        public Vector2 GetAimViewport(Vector2 viewport, Vector2 swayDegrees)
+        {
+            return AimMath.LocalDirectionToViewport(SwayedLocalDirection(viewport, swayDegrees), _baseFieldOfView, Camera.aspect);
+        }
+
+        private Vector3 SwayedLocalDirection(Vector2 viewport, Vector2 swayDegrees)
         {
             Vector3 localDirection = AimMath.LocalViewportDirection(viewport, _baseFieldOfView, Camera.aspect);
-            return new Ray(transform.position, _baseRotation * localDirection);
+            return AimMath.ApplyOffset(localDirection, swayDegrees);
         }
 
         /// <param name="raised">Whether the scope should be up this frame.</param>
