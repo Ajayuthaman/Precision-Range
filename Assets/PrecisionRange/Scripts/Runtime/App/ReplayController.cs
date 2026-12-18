@@ -24,6 +24,7 @@ namespace PrecisionRange.App
         public Camera SideCamera;
         public Camera TargetCamera;
         public Camera FreeCamera;
+        public BulletCameraView BulletCamera;
     }
 
     /// <summary>
@@ -36,6 +37,9 @@ namespace PrecisionRange.App
         // How long (in real seconds) the scope is raised before a scoped shot and kept up after it.
         private const float ScopeLeadSeconds = 0.7f;
         private const float ScopeHoldSeconds = 0.5f;
+
+        // Number keys 1-5 select the views in the order of the view buttons.
+        private static readonly Key[] ViewKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5 };
 
         private readonly ReplaySceneViews _views;
         private readonly List<ShotRecord> _released = new List<ShotRecord>();
@@ -90,7 +94,7 @@ namespace PrecisionRange.App
             HandleKeyboard();
 
             bool wasFinished = _timeline.IsFinished;
-            _timeline.Advance(deltaTime, _released);
+            _timeline.Advance(HoldForBulletCamera(deltaTime), _released);
             foreach (ShotRecord shot in _released)
             {
                 FireShot(shot);
@@ -112,6 +116,24 @@ namespace PrecisionRange.App
         }
 
         /// <summary>
+        /// In the bullet view the next shot waits until the camera has followed the previous one to its impact and
+        /// returned behind the rifle, so quick shots are not cut short. Other views keep the recorded timing.
+        /// </summary>
+        private float HoldForBulletCamera(float deltaTime)
+        {
+            ShotRecord next = _timeline.NextShot;
+            if (_cameraView != ReplayCameraView.Bullet || next == null || !_timeline.IsPlaying || !_views.BulletCamera.IsBusy)
+            {
+                return deltaTime;
+            }
+
+            // Advance only up to just before the next shot.
+            double remaining = next.ElapsedSeconds - _timeline.PositionSeconds - 1e-4;
+            double allowed = remaining > 0d ? remaining / _timeline.Speed : 0d;
+            return (float)Math.Min(deltaTime, allowed);
+        }
+
+        /// <summary>
         /// Bullets in flight and pending marks follow the replay speed and freeze while paused. A finished replay keeps
         /// running them so the last bullet still lands.
         /// </summary>
@@ -120,6 +142,7 @@ namespace PrecisionRange.App
             float rate = _timeline.IsPlaying || _timeline.IsFinished ? (float)_timeline.Speed : 0f;
             _views.Trajectories.PlaybackRate = rate;
             _views.ImpactMarkers.PlaybackRate = rate;
+            _views.BulletCamera.PlaybackRate = rate;
         }
 
         public void Dispose()
@@ -151,6 +174,14 @@ namespace PrecisionRange.App
             if (keyboard.rKey.wasPressedThisFrame)
             {
                 Restart();
+            }
+
+            for (int i = 0; i < ViewKeys.Length; i++)
+            {
+                if (keyboard[ViewKeys[i]].wasPressedThisFrame)
+                {
+                    SetCameraView((ReplayCameraView)i);
+                }
             }
 
             int shotCount = _timeline.Snapshot.ShotCount;
@@ -185,8 +216,9 @@ namespace PrecisionRange.App
             _views.Controls.ShowShot(shot);
 
             // The mark appears when the drawn bullet arrives; the target close-up uses the live tracer's timing.
-            bool drawsPath = _cameraView == ReplayCameraView.Side || _cameraView == ReplayCameraView.Free;
-            TrajectoryStyle timing = drawsPath ? TrajectoryStyle.Path : TrajectoryStyle.Tracer;
+            TrajectoryStyle timing = _cameraView == ReplayCameraView.Bullet
+                ? TrajectoryStyle.Bullet
+                : _cameraView == ReplayCameraView.Side || _cameraView == ReplayCameraView.Free ? TrajectoryStyle.Path : TrajectoryStyle.Tracer;
             _views.ImpactMarkers.Show(shot, _views.Trajectories.ArrivalDelay(shot, timing));
 
             switch (_cameraView)
@@ -198,6 +230,9 @@ namespace PrecisionRange.App
                 case ReplayCameraView.Side:
                 case ReplayCameraView.Free:
                     _views.Trajectories.Show(shot, TrajectoryStyle.Path, animate: true, launchPoint: MuzzleFor(shot));
+                    break;
+                case ReplayCameraView.Bullet:
+                    _views.Trajectories.Show(shot, TrajectoryStyle.Bullet, launchPoint: MuzzleFor(shot));
                     break;
                 default:
                     // The target close-up sits inside the bundle of paths; showing only the impacts keeps it readable.
@@ -347,12 +382,17 @@ namespace PrecisionRange.App
             _views.SideCamera.enabled = view == ReplayCameraView.Side;
             _views.TargetCamera.enabled = view == ReplayCameraView.Target;
             _views.FreeCamera.enabled = view == ReplayCameraView.Free;
+            _views.BulletCamera.GetComponent<Camera>().enabled = view == ReplayCameraView.Bullet;
             _views.Controls.SetSelectedView(view);
             RedrawFiredShots();
 
             if (view == ReplayCameraView.Free)
             {
                 _views.Controls.ShowMessage("Free camera: hold the right mouse button to look around, WASD to fly, Q/E down/up, scroll to move, Shift for speed, F to reset.");
+            }
+            else if (view == ReplayCameraView.Bullet)
+            {
+                _views.Controls.ShowMessage("Bullet camera: follows each shot to where it lands; the next shot waits until the camera is back.");
             }
         }
 
@@ -377,6 +417,7 @@ namespace PrecisionRange.App
             _views.SideCamera.enabled = false;
             _views.TargetCamera.enabled = false;
             _views.FreeCamera.enabled = false;
+            _views.BulletCamera.GetComponent<Camera>().enabled = false;
             Exited?.Invoke(snapshot);
         }
 
@@ -386,7 +427,13 @@ namespace PrecisionRange.App
             ShotRecord next = _timeline.NextShot;
             if (next != null)
             {
-                _views.Rifle.AimAt(next.Outcome.AimPoint.ToUnity());
+                Vector3 aimPoint = next.Outcome.AimPoint.ToUnity();
+                _views.Rifle.AimAt(aimPoint);
+
+                // The bullet camera waits just behind and above the muzzle, looking down the line of fire.
+                Vector3 muzzle = MuzzleFor(next);
+                Vector3 lineOfFire = (aimPoint - muzzle).normalized;
+                _views.BulletCamera.SetRestPose(muzzle - (lineOfFire * 0.45f) + (Vector3.up * 0.07f), aimPoint);
             }
         }
 

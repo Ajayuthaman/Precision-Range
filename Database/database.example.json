@@ -1,0 +1,11 @@
+{
+    "Enabled": true,
+    "Host": "localhost",
+    "Port": 3306,
+    "Database": "precision_range",
+    "User": "precision_range",
+    "Password": "",
+    "SslMode": "Preferred",
+    "AllowPublicKeyRetrieval": true,
+    "ConnectTimeoutSeconds": 5
+}

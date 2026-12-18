@@ -83,6 +83,8 @@ namespace PrecisionRange.Presentation
 
         public void Hide() => _root.SetActive(false);
 
+        public void SetStorageNote(string storageNote) => _storageText.text = storageNote;
+
         private void Awake() => _root.SetActive(false);
 
         private void OnEnable()

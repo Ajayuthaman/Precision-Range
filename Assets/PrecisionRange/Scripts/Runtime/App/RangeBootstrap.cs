@@ -46,10 +46,12 @@ namespace PrecisionRange.App
         [SerializeField] private Camera _sideCamera;
         [SerializeField] private Camera _targetCamera;
         [SerializeField] private Camera _freeCamera;
+        [SerializeField] private BulletCameraView _bulletCamera;
 
         private RangeSessionController _controller;
         private ReviewController _review;
         private ReplayController _replay;
+        private DatabaseSync _database;
 
         public RangeSessionController Controller => _controller;
 
@@ -87,6 +89,7 @@ namespace PrecisionRange.App
             _controller?.Dispose();
             _review?.Dispose();
             _replay?.Dispose();
+            _database?.Dispose();
         }
 
         private void CreateControllers()
@@ -114,8 +117,16 @@ namespace PrecisionRange.App
                 SideCamera = _sideCamera,
                 TargetCamera = _targetCamera,
                 FreeCamera = _freeCamera,
+                BulletCamera = GetOrCreateBulletCamera(),
             });
-            _review = new ReviewController(recorder, store, _hud, _results, _history, _replay);
+            // Database settings and the list of sessions still to upload sit next to the Sessions folder.
+            _database = DatabaseSync.Create(Application.persistentDataPath);
+            if (_database.IsAvailable && _database.HasPending)
+            {
+                _database.ResumePending(store.LoadAll().Sessions);
+            }
+
+            _review = new ReviewController(recorder, store, _hud, _results, _history, _replay, _database);
 
             var views = new RangeSceneViews
             {
@@ -133,6 +144,24 @@ namespace PrecisionRange.App
 
             var aimSway = new AimSway(_configuration.AimSway);
             _controller = new RangeSessionController(recorder, resolver, targetPlane, new ShooterInput(_cameraRig.Camera), aimSway, views);
+        }
+
+        /// <summary>Scenes built before the bullet camera existed get one made from the target camera's settings.</summary>
+        private BulletCameraView GetOrCreateBulletCamera()
+        {
+            if (_bulletCamera == null)
+            {
+                GameObject copy = Instantiate(_targetCamera.gameObject, _targetCamera.transform.parent);
+                copy.name = "Bullet Camera";
+                Camera camera = copy.GetComponent<Camera>();
+                camera.enabled = false;
+                camera.nearClipPlane = 0.01f;
+                camera.fieldOfView = 50f;
+                _bulletCamera = copy.AddComponent<BulletCameraView>();
+            }
+
+            _bulletCamera.Initialize(_trajectories);
+            return _bulletCamera;
         }
 
         private bool HasAllReferences()

@@ -16,6 +16,7 @@ namespace PrecisionRange.Presentation
         Side,
         Target,
         Free,
+        Bullet,
     }
 
     /// <summary>

@@ -13,6 +13,9 @@ namespace PrecisionRange.Shooting
 
         /// <summary>The whole recorded path drawn and kept on screen, for analysis and replay.</summary>
         Path,
+
+        /// <summary>Only the bullet, flying slowly along its path; used by the replay's bullet camera.</summary>
+        Bullet,
     }
 
     /// <summary>
@@ -43,6 +46,8 @@ namespace PrecisionRange.Shooting
 
         [Tooltip("Slow-motion factor when a full path is animated (analysis and replay).")]
         [SerializeField, Min(1f)] private float _pathSlowMotion = 25f;
+
+        [SerializeField, Min(1f)] private float _bulletSlowMotion = 60f;
 
         [Tooltip("When a path is drawn from the rifle's muzzle, the distance down-range at which it joins the recorded path. "
             + "Shots are resolved along the line of sight, which runs a few centimetres from the barrel.")]
@@ -77,6 +82,10 @@ namespace PrecisionRange.Shooting
             {
                 line.BeginTracer(shot, _tracerSlowMotion, _tracerLengthSeconds, _tracerStartDistance, _tracerWidth, _tracerColor);
             }
+            else if (style == TrajectoryStyle.Bullet)
+            {
+                line.BeginBullet(shot, launchPoint, _muzzleJoinDistance, _bulletSlowMotion);
+            }
             else
             {
                 line.BeginPath(shot, launchPoint, _muzzleJoinDistance, _pathSlowMotion, animate, _pathWidth, _pathColor, _settledPathColor);
@@ -92,7 +101,36 @@ namespace PrecisionRange.Shooting
             }
 
             float flightTime = (float)shot.Trajectory[shot.Trajectory.Count - 1].TimeOffsetSeconds;
-            return flightTime * (style == TrajectoryStyle.Tracer ? _tracerSlowMotion : _pathSlowMotion);
+            return flightTime * SlowMotionFor(style);
+        }
+
+        /// <summary>Position and direction of the most recently fired bullet that is still in the air.</summary>
+        public bool TryGetFlyingBullet(out Vector3 position, out Vector3 direction)
+        {
+            for (int i = _activeCount - 1; i >= 0; i--)
+            {
+                if (_lines[i].TryGetBullet(out position, out direction))
+                {
+                    return true;
+                }
+            }
+
+            position = Vector3.zero;
+            direction = Vector3.forward;
+            return false;
+        }
+
+        private float SlowMotionFor(TrajectoryStyle style)
+        {
+            switch (style)
+            {
+                case TrajectoryStyle.Tracer:
+                    return _tracerSlowMotion;
+                case TrajectoryStyle.Bullet:
+                    return _bulletSlowMotion;
+                default:
+                    return _pathSlowMotion;
+            }
         }
 
         /// <summary>Hides every trajectory. The line objects are kept for reuse.</summary>
@@ -130,6 +168,8 @@ namespace PrecisionRange.Shooting
             private float _elapsed;
             private bool _playing;
             private bool _isTracer;
+            private bool _bulletOnly;
+            private float _currentFlightTime;
             private Color _settledColor;
 
             public TrajectoryLine(Transform parent, Material lineMaterial, Material bulletMaterial, float bulletDiameter)
@@ -160,6 +200,7 @@ namespace PrecisionRange.Shooting
             {
                 Load(shot);
                 _isTracer = true;
+                _bulletOnly = false;
                 _visibleFrom = TimeAtDistanceFromMuzzle(startDistance);
                 _slowMotion = slowMotion;
                 _tailLength = tailLength;
@@ -179,6 +220,7 @@ namespace PrecisionRange.Shooting
                 }
 
                 _isTracer = false;
+                _bulletOnly = false;
                 _visibleFrom = 0f;
                 _slowMotion = slowMotion;
                 _tailLength = 0f;
@@ -196,6 +238,47 @@ namespace PrecisionRange.Shooting
                 {
                     ShowWholePath();
                 }
+            }
+
+            public void BeginBullet(ShotRecord shot, Vector3? launchPoint, float joinDistance, float slowMotion)
+            {
+                Load(shot);
+                if (launchPoint.HasValue)
+                {
+                    StartFrom(launchPoint.Value, joinDistance);
+                }
+
+                _isTracer = false;
+                _bulletOnly = true;
+                _slowMotion = slowMotion;
+                _line.positionCount = 0;
+                _bullet.transform.position = _positions[0];
+                _bullet.SetActive(true);
+                StartPlaying();
+            }
+
+            public bool TryGetBullet(out Vector3 position, out Vector3 direction)
+            {
+                position = Vector3.zero;
+                direction = Vector3.forward;
+                if (!_playing || _isTracer)
+                {
+                    return false;
+                }
+
+                position = Sample(_currentFlightTime);
+                Vector3 ahead = Sample(Mathf.Min(_flightTime, _currentFlightTime + 0.002f)) - position;
+                if (ahead.sqrMagnitude < 1e-8f)
+                {
+                    ahead = position - Sample(Mathf.Max(0f, _currentFlightTime - 0.002f));
+                }
+
+                if (ahead.sqrMagnitude > 1e-8f)
+                {
+                    direction = ahead.normalized;
+                }
+
+                return true;
             }
 
             public void Advance(float deltaTime)
@@ -229,13 +312,26 @@ namespace PrecisionRange.Shooting
                     return;
                 }
 
+                _currentFlightTime = Mathf.Min(flightTime, _flightTime);
                 if (flightTime >= _flightTime)
                 {
-                    ShowWholePath();
+                    if (_bulletOnly)
+                    {
+                        Hide();
+                    }
+                    else
+                    {
+                        ShowWholePath();
+                    }
+
                     return;
                 }
 
-                DrawSpan(0f, flightTime);
+                if (!_bulletOnly)
+                {
+                    DrawSpan(0f, flightTime);
+                }
+
                 _bullet.transform.position = Sample(flightTime);
             }
 
@@ -292,6 +388,7 @@ namespace PrecisionRange.Shooting
             private void StartPlaying()
             {
                 _elapsed = 0f;
+                _currentFlightTime = 0f;
                 _playing = true;
                 _line.positionCount = 0;
             }

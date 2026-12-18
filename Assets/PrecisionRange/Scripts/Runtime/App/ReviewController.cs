@@ -8,9 +8,8 @@ using UnityEngine;
 namespace PrecisionRange.App
 {
     /// <summary>
-    /// Everything that happens after a session: saving it locally, showing its results, and browsing earlier
-    /// sessions. Saving comes first and never depends on any later step, so a completed session is on disk
-    /// before anything else (such as a database upload) is attempted.
+    /// Everything that happens after a session: saving it locally, uploading its results, showing them, and
+    /// browsing earlier sessions. The local save comes first and never depends on the database.
     /// </summary>
     public sealed class ReviewController : IDisposable
     {
@@ -23,8 +22,10 @@ namespace PrecisionRange.App
         private readonly ResultsView _results;
         private readonly HistoryView _history;
         private readonly ReplayController _replay;
+        private readonly DatabaseSync _database;
 
         private SessionSnapshot _lastSnapshot;
+        private SessionSnapshot _shownSnapshot;
         private string _lastStorageNote;
         private string _shownStorageNote;
         private float _resultsCountdown = -1f;
@@ -35,7 +36,8 @@ namespace PrecisionRange.App
             SessionHudView hud,
             ResultsView results,
             HistoryView history,
-            ReplayController replay)
+            ReplayController replay,
+            DatabaseSync database)
         {
             _recorder = recorder ?? throw new ArgumentNullException(nameof(recorder));
             _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -43,6 +45,7 @@ namespace PrecisionRange.App
             _results = results;
             _history = history;
             _replay = replay ?? throw new ArgumentNullException(nameof(replay));
+            _database = database ?? throw new ArgumentNullException(nameof(database));
 
             _recorder.SessionCompleted += OnSessionCompleted;
             _recorder.StateChanged += OnStateChanged;
@@ -55,6 +58,7 @@ namespace PrecisionRange.App
             _history.SessionSelected += ShowSavedSession;
             _history.OpenFolderRequested += OpenHistoryFolder;
             _history.CloseRequested += CloseAll;
+            _database.StatusChanged += OnDatabaseStatusChanged;
 
             UpdateReviewButtons();
         }
@@ -64,6 +68,7 @@ namespace PrecisionRange.App
 
         public void Tick(float deltaTime)
         {
+            _database.Tick();
             if (_resultsCountdown < 0f)
             {
                 return;
@@ -89,6 +94,7 @@ namespace PrecisionRange.App
             _history.SessionSelected -= ShowSavedSession;
             _history.OpenFolderRequested -= OpenHistoryFolder;
             _history.CloseRequested -= CloseAll;
+            _database.StatusChanged -= OnDatabaseStatusChanged;
         }
 
         private void OnSessionCompleted(SessionSnapshot snapshot)
@@ -98,7 +104,7 @@ namespace PrecisionRange.App
             try
             {
                 string path = _store.Save(snapshot);
-                _lastStorageNote = "Saved locally: " + path;
+                _lastStorageNote = "Saved locally (" + Path.GetFileName(path) + ")";
                 saveMessage = "Saved to history.";
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
@@ -109,6 +115,7 @@ namespace PrecisionRange.App
                 saveMessage = "Could not save to history (" + exception.Message + ").";
             }
 
+            _database.Submit(snapshot);
             _hud.SetMessage(SessionText.Completion(snapshot) + " " + saveMessage);
             _resultsCountdown = ResultsDelaySeconds;
             UpdateReviewButtons();
@@ -140,14 +147,26 @@ namespace PrecisionRange.App
         private void ShowSavedSession(SessionSnapshot snapshot)
         {
             _history.Hide();
-            string note = "Saved locally: " + Path.Combine(_store.DirectoryPath, SessionHistoryStore.FileNameFor(snapshot));
+            string note = "Saved locally (" + SessionHistoryStore.FileNameFor(snapshot) + ")";
             ShowResults(snapshot, note);
         }
 
         private void ShowResults(SessionSnapshot snapshot, string storageNote)
         {
             _shownStorageNote = storageNote;
-            _results.Show(snapshot, storageNote);
+            _shownSnapshot = snapshot;
+            _results.Show(snapshot, StorageLine(snapshot, storageNote));
+        }
+
+        private string StorageLine(SessionSnapshot snapshot, string localNote) =>
+            localNote + "   \u00B7   " + _database.Describe(snapshot.SessionId);
+
+        private void OnDatabaseStatusChanged(Guid sessionId)
+        {
+            if (_results.IsOpen && _shownSnapshot != null && _shownSnapshot.SessionId == sessionId)
+            {
+                _results.SetStorageNote(StorageLine(_shownSnapshot, _shownStorageNote));
+            }
         }
 
         private void StartReplay(SessionSnapshot snapshot)
