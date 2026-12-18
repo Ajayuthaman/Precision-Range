@@ -38,6 +38,7 @@ namespace PrecisionRange.Presentation
 
         [Header("Buttons")]
         [SerializeField] private Button _replayButton;
+        [SerializeField] private Button _exportButton;
         [SerializeField] private Button _historyButton;
         [SerializeField] private Button _closeButton;
 
@@ -45,6 +46,9 @@ namespace PrecisionRange.Presentation
 
         /// <summary>Raised with the session currently shown when the shooter asks to replay it.</summary>
         public event Action<SessionSnapshot> ReplayRequested;
+
+        /// <summary>Raised with the session currently shown when the shooter asks for a report.</summary>
+        public event Action<SessionSnapshot> ExportRequested;
 
         public event Action HistoryRequested;
 
@@ -90,6 +94,11 @@ namespace PrecisionRange.Presentation
         private void OnEnable()
         {
             _replayButton.onClick.AddListener(OnReplayClicked);
+            if (_exportButton != null)
+            {
+                _exportButton.onClick.AddListener(OnExportClicked);
+            }
+
             _historyButton.onClick.AddListener(OnHistoryClicked);
             _closeButton.onClick.AddListener(OnCloseClicked);
         }
@@ -97,6 +106,11 @@ namespace PrecisionRange.Presentation
         private void OnDisable()
         {
             _replayButton.onClick.RemoveListener(OnReplayClicked);
+            if (_exportButton != null)
+            {
+                _exportButton.onClick.RemoveListener(OnExportClicked);
+            }
+
             _historyButton.onClick.RemoveListener(OnHistoryClicked);
             _closeButton.onClick.RemoveListener(OnCloseClicked);
         }
@@ -106,6 +120,14 @@ namespace PrecisionRange.Presentation
             if (_snapshot != null)
             {
                 ReplayRequested?.Invoke(_snapshot);
+            }
+        }
+
+        private void OnExportClicked()
+        {
+            if (_snapshot != null)
+            {
+                ExportRequested?.Invoke(_snapshot);
             }
         }
 

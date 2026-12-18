@@ -3,6 +3,7 @@ using System.IO;
 using PrecisionRange.Domain.Session;
 using PrecisionRange.Persistence;
 using PrecisionRange.Presentation;
+using PrecisionRange.Reporting;
 using UnityEngine;
 
 namespace PrecisionRange.App
@@ -52,6 +53,7 @@ namespace PrecisionRange.App
             _hud.ResultsRequested += ShowLastResults;
             _hud.HistoryRequested += ShowHistory;
             _results.ReplayRequested += StartReplay;
+            _results.ExportRequested += ExportReport;
             _results.HistoryRequested += ShowHistory;
             _replay.Exited += OnReplayExited;
             _results.CloseRequested += CloseAll;
@@ -88,6 +90,7 @@ namespace PrecisionRange.App
             _hud.ResultsRequested -= ShowLastResults;
             _hud.HistoryRequested -= ShowHistory;
             _results.ReplayRequested -= StartReplay;
+            _results.ExportRequested -= ExportReport;
             _results.HistoryRequested -= ShowHistory;
             _replay.Exited -= OnReplayExited;
             _results.CloseRequested -= CloseAll;
@@ -176,6 +179,23 @@ namespace PrecisionRange.App
         }
 
         /// <summary>Leaving a replay returns to the results of the session that was replayed.</summary>
+        /// <summary>Writes the CSV and HTML reports next to the session files and opens the HTML in the browser.</summary>
+        private void ExportReport(SessionSnapshot snapshot)
+        {
+            var exporter = new ReportExporter(Path.Combine(Application.persistentDataPath, "Reports"));
+            try
+            {
+                ExportedReport exported = exporter.Export(snapshot, DateTime.UtcNow);
+                _results.SetStorageNote($"Report exported to {exporter.DirectoryPath} ({Path.GetFileName(exported.HtmlPath)} and .csv). Opened in your browser for printing.");
+                Application.OpenURL(new Uri(exported.HtmlPath).AbsoluteUri);
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("Report export failed: " + exception);
+                _results.SetStorageNote("Report could not be saved: " + exception.Message);
+            }
+        }
+
         private void OnReplayExited(SessionSnapshot snapshot) => ShowResults(snapshot, _shownStorageNote);
 
         private void ShowHistory()
