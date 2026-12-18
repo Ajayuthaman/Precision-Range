@@ -43,12 +43,14 @@ namespace PrecisionRange.App
 
         [Header("Replay")]
         [SerializeField] private ReplayView _replayView;
+        [SerializeField] private NetworkPanelView _networkPanel;
         [SerializeField] private Camera _sideCamera;
         [SerializeField] private Camera _targetCamera;
         [SerializeField] private Camera _freeCamera;
         [SerializeField] private BulletCameraView _bulletCamera;
 
         private RangeSessionController _controller;
+        private RemoteControl _remote;
         private ReviewController _review;
         private ReplayController _replay;
         private DatabaseSync _database;
@@ -79,13 +81,29 @@ namespace PrecisionRange.App
         private void Update()
         {
             float deltaTime = Time.deltaTime;
+            _remote.Tick();
             _controller.Tick(deltaTime);
             _review.Tick(deltaTime);
             _replay.Tick(deltaTime);
+
+            if (_networkPanel != null)
+            {
+                _networkPanel.Render(
+                    _remote.Ports,
+                    _remote.UnavailableReason,
+                    _remote.HandledCount,
+                    _remote.RejectedCount,
+                    _remote.MalformedCount,
+                    _remote.DroppedCount,
+                    _remote.Log,
+                    _remote.Version);
+            }
         }
 
         private void OnDestroy()
         {
+            // Stopping the listener first closes its sockets and ends the receive threads.
+            _remote?.Dispose();
             _controller?.Dispose();
             _review?.Dispose();
             _replay?.Dispose();
@@ -144,6 +162,7 @@ namespace PrecisionRange.App
 
             var aimSway = new AimSway(_configuration.AimSway);
             _controller = new RangeSessionController(recorder, resolver, targetPlane, new ShooterInput(_cameraRig.Camera), aimSway, views);
+            _remote = RemoteControl.Create(Application.persistentDataPath, _controller, _review, _replay, _hud);
         }
 
         /// <summary>Scenes built before the bullet camera existed get one made from the target camera's settings.</summary>

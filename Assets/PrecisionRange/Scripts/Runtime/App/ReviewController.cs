@@ -192,6 +192,13 @@ namespace PrecisionRange.App
             Application.OpenURL(new Uri(_store.DirectoryPath).AbsoluteUri);
         }
 
+        /// <summary>Closes the review panels and cancels a pending automatic results screen.</summary>
+        public void CloseReview()
+        {
+            _resultsCountdown = -1f;
+            CloseAll();
+        }
+
         private void CloseAll()
         {
             _results.Hide();
