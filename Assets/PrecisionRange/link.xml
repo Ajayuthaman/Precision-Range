@@ -1,0 +1,8 @@
+<!--
+  Keeps the MySQL driver and the libraries it loads through reflection when Unity strips unused code from a build.
+-->
+<linker>
+  <assembly fullname="MySqlConnector" preserve="all"/>
+  <assembly fullname="Microsoft.Extensions.Logging.Abstractions" preserve="all"/>
+  <assembly fullname="System.Diagnostics.DiagnosticSource" preserve="all"/>
+</linker>

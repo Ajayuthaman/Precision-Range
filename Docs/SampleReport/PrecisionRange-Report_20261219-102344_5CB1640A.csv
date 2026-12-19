@@ -1,0 +1,49 @@
+﻿Precision Range session report
+Generated (UTC),2026-12-19 10:23:57
+
+Session
+Shooter,Shooter 01 (SHOOTER-001)
+Session ID,5cb1640a-90bc-4f7e-9220-0be75207cf13
+Scenario,10 m Precision Target
+Target,"Circle target, 100 cm diameter, 5 scoring rings, 9.4 m away"
+Started,2026-12-19 15:53:44 local (2026-12-19 10:23:44 UTC)
+Ended,2026-12-19 15:53:52 local
+Active duration,7.8 s of 60.0 s
+Completion,Shot limit reached
+Shot limit,10
+Total score,58 of 100
+Shots fired,10 of 10
+Hits / misses,10 / 0 (100.0 % hit)
+Score check,6 + 6 + 4 + 4 + 8 + 10 + 4 + 6 + 4 + 6 = 58
+
+Shots
+Shot,Elapsed (s),Fired at (UTC),Mouse X (px),Mouse Y (px),Scoped,Impact X (cm),Impact Y (cm),From centre (cm),Ring,Result,Points,Running total
+1,1.763,2026-12-19 10:23:46.495,918,564,yes,-24.75,15.43,29.17,3,Hit,6,6
+2,2.622,2026-12-19 10:23:47.350,962,574,no,2.61,22.51,22.66,3,Hit,6,12
+3,3.282,2026-12-19 10:23:48.010,942,486,no,-10.34,-32.15,33.77,4,Hit,4,16
+4,3.861,2026-12-19 10:23:48.588,1012,515,no,31.36,-16.33,35.35,4,Hit,4,20
+5,4.740,2026-12-19 10:23:49.469,932,534,no,-17.63,-5.70,18.53,2,Hit,8,28
+6,5.384,2026-12-19 10:23:50.112,970,545,no,4.51,1.96,4.92,1,Hit,10,38
+7,5.991,2026-12-19 10:23:50.719,1018,568,no,33.47,17.57,37.80,4,Hit,4,42
+8,6.692,2026-12-19 10:23:51.420,940,579,no,-13.80,25.52,29.01,3,Hit,6,48
+9,7.235,2026-12-19 10:23:51.963,965,592,no,1.81,33.35,33.40,4,Hit,4,52
+10,7.837,2026-12-19 10:23:52.565,1004,561,no,26.38,13.03,29.42,3,Hit,6,58
+
+Target zones
+Ring,Inner radius (cm),Outer radius (cm),Points,Shots
+1,0.0,10.0,10,1
+2,10.0,20.0,8,1
+3,20.0,30.0,6,4
+4,30.0,40.0,4,4
+5,40.0,50.0,2,0
+Outside,50.0,,0,0
+
+Analysis
+Average per shot,5.8 pts
+Mean point of impact,"3.4 cm right, 7.5 cm high"
+Extreme spread,66.6 cm
+Mean radius,26.0 cm
+Avg. from centre,27.4 cm
+Best shot,"#6, 4.9 cm from centre"
+Avg. shot interval,0.7 s
+Shots per ring,R1 1 · R2 1 · R3 4 · R4 4 · R5 0 · Miss 0
