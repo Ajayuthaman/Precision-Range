@@ -114,10 +114,12 @@ namespace PrecisionRange.Persistence
                             command.ExecuteNonQuery();
                         }
 
-                        foreach (ShotResultRow shot in result.Shots)
+                        // One command, with its parameter values replaced for each shot.
+                        using (MySqlCommand command = Command(connection, transaction, InsertShot))
                         {
-                            using (MySqlCommand command = Command(connection, transaction, InsertShot))
+                            foreach (ShotResultRow shot in result.Shots)
                             {
+                                command.Parameters.Clear();
                                 command.Parameters.AddWithValue("@session_id", sessionId);
                                 command.Parameters.AddWithValue("@shot_number", shot.ShotNumber);
                                 command.Parameters.AddWithValue("@shot_id", shot.ShotId.ToString("D"));

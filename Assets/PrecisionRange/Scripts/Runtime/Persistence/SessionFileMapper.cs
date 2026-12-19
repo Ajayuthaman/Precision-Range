@@ -87,7 +87,7 @@ namespace PrecisionRange.Persistence
                     ParseTime(dto.StartedAtUtc),
                     ParseTime(dto.EndedAtUtc),
                     dto.ActiveDurationSeconds,
-                    (SessionEndReason)Enum.Parse(typeof(SessionEndReason), dto.EndReason),
+                    ParseEndReason(dto.EndReason),
                     shots);
 
                 if (snapshot.TotalScore != dto.TotalScore || snapshot.ShotCount != dto.ShotCount)
@@ -164,5 +164,16 @@ namespace PrecisionRange.Persistence
 
         private static DateTime ParseTime(string text) =>
             DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime();
+
+        // Exact names only; numbers such as "7" or "+1" would otherwise parse to enum values.
+        private static SessionEndReason ParseEndReason(string text)
+        {
+            if (string.IsNullOrEmpty(text) || !Enum.IsDefined(typeof(SessionEndReason), text))
+            {
+                throw new FormatException($"Unknown end reason '{text}'.");
+            }
+
+            return (SessionEndReason)Enum.Parse(typeof(SessionEndReason), text);
+        }
     }
 }

@@ -107,7 +107,11 @@ namespace PrecisionRange.Persistence
             _queue.CompleteAdding();
 
             // An upload in progress is bounded by the connection timeout; don't hold up quitting for longer.
-            _worker.Join(StopTimeout);
+            // The queue is only released once the worker has finished with it.
+            if (_worker.Join(StopTimeout))
+            {
+                _queue.Dispose();
+            }
         }
 
         private void Publish(UploadStatus status)

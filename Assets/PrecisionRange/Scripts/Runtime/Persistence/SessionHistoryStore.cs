@@ -103,6 +103,40 @@ namespace PrecisionRange.Persistence
             return new HistoryLoadResult(sessions.OrderByDescending(session => session.StartedAtUtc).ToList(), unreadable);
         }
 
+        /// <summary>
+        /// Loads only the given sessions, found by the id in their file names, without reading the rest of the
+        /// history. Missing or unreadable sessions are skipped.
+        /// </summary>
+        public IReadOnlyList<SessionSnapshot> LoadSessions(IEnumerable<Guid> sessionIds)
+        {
+            var sessions = new List<SessionSnapshot>();
+            if (sessionIds == null || !Directory.Exists(DirectoryPath))
+            {
+                return sessions;
+            }
+
+            foreach (Guid id in sessionIds)
+            {
+                foreach (string path in Directory.GetFiles(DirectoryPath, "*_" + id.ToString("N") + FileExtension))
+                {
+                    try
+                    {
+                        SessionSnapshot snapshot = Load(path);
+                        if (snapshot.SessionId == id)
+                        {
+                            sessions.Add(snapshot);
+                        }
+                    }
+                    catch (Exception exception) when (exception is FormatException || exception is IOException || exception is ArgumentException || exception is UnauthorizedAccessException)
+                    {
+                        Debug.LogWarning($"Skipping unreadable session file '{Path.GetFileName(path)}': {exception.Message}");
+                    }
+                }
+            }
+
+            return sessions;
+        }
+
         /// <exception cref="FormatException">The file is not a valid session.</exception>
         public static SessionSnapshot Load(string path)
         {

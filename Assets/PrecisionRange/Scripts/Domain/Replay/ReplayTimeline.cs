@@ -140,12 +140,28 @@ namespace PrecisionRange.Domain.Replay
                 throw new ArgumentOutOfRangeException(nameof(shotNumber), $"Shot {shotNumber} does not exist in this session.");
             }
 
+            if (alreadyFired == null)
+            {
+                throw new ArgumentNullException(nameof(alreadyFired));
+            }
+
             ShotRecord shot = _shots[shotNumber - 1];
             double previousTime = shotNumber > 1 ? _shots[shotNumber - 2].ElapsedSeconds : 0d;
 
-            // Never land at or before the previous shot, or it would be replayed as the "next" one.
-            double target = Math.Max(previousTime + 1e-6, shot.ElapsedSeconds - SeekLeadSeconds);
-            Seek(Math.Min(target, shot.ElapsedSeconds - 1e-6), alreadyFired);
+            // A short lead before the shot, but never before the previous one.
+            double latest = Math.Max(previousTime, shot.ElapsedSeconds - 1e-6);
+            double target = Math.Max(previousTime, Math.Min(latest, shot.ElapsedSeconds - SeekLeadSeconds));
+
+            // Earlier shots are released by count rather than by time, so shots recorded at the same instant
+            // still leave the chosen shot as the next one.
+            alreadyFired.Clear();
+            PositionSeconds = Math.Max(0d, Math.Min(DurationSeconds, target));
+            FiredCount = 0;
+            while (FiredCount < shotNumber - 1)
+            {
+                alreadyFired.Add(_shots[FiredCount]);
+                FiredCount++;
+            }
         }
 
         private void ReleaseShotsUpTo(double position, List<ShotRecord> released)

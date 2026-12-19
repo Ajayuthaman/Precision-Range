@@ -32,7 +32,9 @@ namespace PrecisionRange.Networking
 
         public int Port { get; }
 
-        public bool IsListening { get; private set; }
+        private volatile bool _isListening;
+
+        public bool IsListening => _isListening;
 
         /// <summary>Why the port could not be opened; null while listening.</summary>
         public string StartError { get; private set; }
@@ -73,17 +75,23 @@ namespace PrecisionRange.Networking
             }
 
             _thread = new Thread(ReceiveLoop) { IsBackground = true, Name = $"UDP {Port}" };
-            IsListening = true;
+            _isListening = true;
             _thread.Start();
         }
 
         /// <summary>Sends a reply from this port. Safe to call while the thread is waiting in Receive.</summary>
         public bool TrySend(byte[] data, IPEndPoint target)
         {
+            UdpClient client = _client;
+            if (client == null)
+            {
+                return false;
+            }
+
             try
             {
-                _client?.Send(data, data.Length, target);
-                return _client != null;
+                client.Send(data, data.Length, target);
+                return true;
             }
             catch (Exception exception) when (exception is SocketException || exception is ObjectDisposedException)
             {
@@ -102,7 +110,7 @@ namespace PrecisionRange.Networking
             _client.Close();
             _thread?.Join(StopTimeout);
             _client = null;
-            IsListening = false;
+            _isListening = false;
         }
 
         private void ReceiveLoop()

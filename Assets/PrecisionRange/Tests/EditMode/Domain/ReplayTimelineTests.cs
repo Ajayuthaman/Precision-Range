@@ -138,6 +138,34 @@ namespace PrecisionRange.Tests.EditMode.Domain
         }
 
         [Test]
+        public void SeekToShot_HandlesShotsAtTheSameInstant()
+        {
+            // Shots 2 and 3 share a timestamp.
+            ShotRecord[] shots = _snapshot.Shots
+                .Select(shot => new ShotRecord(shot.ShotId, shot.SessionId, shot.ShotNumber, shot.ShotNumber == 3 ? 4d : shot.ElapsedSeconds, shot.FiredAtUtc, shot.MousePosition, shot.Outcome))
+                .ToArray();
+            var snapshot = new SessionSnapshot(
+                _snapshot.SessionId,
+                _snapshot.Shooter,
+                _snapshot.Scenario,
+                _snapshot.Settings,
+                _snapshot.StartedAtUtc,
+                _snapshot.EndedAtUtc,
+                _snapshot.ActiveDurationSeconds,
+                _snapshot.EndReason,
+                shots);
+            var timeline = new ReplayTimeline(snapshot);
+
+            timeline.SeekToShot(3, _fired);
+            Assert.That(_fired.Select(shot => shot.ShotNumber), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(timeline.NextShot.ShotNumber, Is.EqualTo(3));
+
+            timeline.Play();
+            timeline.Advance(0.01d, _fired);
+            Assert.That(_fired.Select(shot => shot.ShotNumber), Is.EqualTo(new[] { 3 }));
+        }
+
+        [Test]
         public void SeekToShot_RejectsUnknownShots()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => _timeline.SeekToShot(0, _fired));
@@ -183,7 +211,7 @@ namespace PrecisionRange.Tests.EditMode.Domain
                 _snapshot.StartedAtUtc,
                 _snapshot.StartedAtUtc.AddSeconds(8d),
                 8d,
-                SessionEndReason.ShotLimitReached,
+                SessionEndReason.EndedByShooter,
                 _snapshot.Shots);
 
             var timeline = new ReplayTimeline(shortSession);

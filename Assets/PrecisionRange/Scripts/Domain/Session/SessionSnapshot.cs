@@ -56,6 +56,11 @@ namespace PrecisionRange.Domain.Session
 
             ShotRecord[] shotArray = shots.ToArray();
             ValidateShots(sessionId, shotArray, settings, scenario.ScoringRules);
+            if (endReason == SessionEndReason.ShotLimitReached && shotArray.Length != settings.MaxShots)
+            {
+                throw new ArgumentException($"Session ended at the shot limit but has {shotArray.Length} of {settings.MaxShots} shots.", nameof(endReason));
+            }
+
             StartedAtUtc = startedAtUtc;
             EndedAtUtc = endedAtUtc;
             ActiveDurationSeconds = activeDurationSeconds;

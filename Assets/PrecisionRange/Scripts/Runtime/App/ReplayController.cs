@@ -382,7 +382,7 @@ namespace PrecisionRange.App
             _views.SideCamera.enabled = view == ReplayCameraView.Side;
             _views.TargetCamera.enabled = view == ReplayCameraView.Target;
             _views.FreeCamera.enabled = view == ReplayCameraView.Free;
-            _views.BulletCamera.GetComponent<Camera>().enabled = view == ReplayCameraView.Bullet;
+            _views.BulletCamera.Camera.enabled = view == ReplayCameraView.Bullet;
             _views.Controls.SetSelectedView(view);
             RedrawFiredShots();
 
@@ -407,6 +407,7 @@ namespace PrecisionRange.App
             _views.Hud.SetVisible(true);
             _views.Trajectories.PlaybackRate = 1f;
             _views.ImpactMarkers.PlaybackRate = 1f;
+            _views.BulletCamera.ResetState();
 
             // Hand back to the shooter's own view with the scope down.
             _views.CameraRig.SetScope(false, Vector3.zero);
@@ -417,7 +418,7 @@ namespace PrecisionRange.App
             _views.SideCamera.enabled = false;
             _views.TargetCamera.enabled = false;
             _views.FreeCamera.enabled = false;
-            _views.BulletCamera.GetComponent<Camera>().enabled = false;
+            _views.BulletCamera.Camera.enabled = false;
             Exited?.Invoke(snapshot);
         }
 

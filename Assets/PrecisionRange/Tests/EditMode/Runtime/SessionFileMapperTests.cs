@@ -108,6 +108,19 @@ namespace PrecisionRange.Tests.EditMode.Runtime
             Assert.Throws<FormatException>(() => SessionFileMapper.FromDto(dto));
         }
 
+        [TestCase("999")]
+        [TestCase("-1")]
+        [TestCase(" +1")]
+        [TestCase("1")]
+        [TestCase("Finished")]
+        public void UnknownEndReason_IsRejected(string endReason)
+        {
+            SessionFileDto dto = SessionFileMapper.ToDto(DomainTestData.CreateSnapshot(new Vector2D(0d, 0d)));
+            dto.EndReason = endReason;
+
+            Assert.Throws<FormatException>(() => SessionFileMapper.FromDto(dto));
+        }
+
         [Test]
         public void UnknownVersion_IsRejected()
         {

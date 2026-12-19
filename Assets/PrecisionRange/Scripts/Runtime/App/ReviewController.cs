@@ -178,7 +178,6 @@ namespace PrecisionRange.App
             _replay.Begin(snapshot);
         }
 
-        /// <summary>Leaving a replay returns to the results of the session that was replayed.</summary>
         /// <summary>Writes the CSV and HTML reports next to the session files and opens the HTML in the browser.</summary>
         private void ExportReport(SessionSnapshot snapshot)
         {
@@ -196,6 +195,7 @@ namespace PrecisionRange.App
             }
         }
 
+        /// <summary>Leaving a replay returns to the results of the session that was replayed.</summary>
         private void OnReplayExited(SessionSnapshot snapshot) => ShowResults(snapshot, _shownStorageNote);
 
         private void ShowHistory()

@@ -281,7 +281,8 @@ data folder, created on first run:
 ```
 
 - `BindAddress` `127.0.0.1` accepts messages from this computer only; `0.0.0.0` accepts them from the network
-  (Windows may ask for firewall permission).
+  (Windows may ask for firewall permission). The protocol has no authentication, so anyone who can reach the port
+  can start or end sessions: only use `0.0.0.0` on a trusted network.
 - Up to 8 ports, each between 1024 and 65535, no duplicates. Invalid settings switch the listener off with a warning.
 - Changes take effect the next time the game starts.
 
@@ -502,10 +503,16 @@ The same folder is used by the Editor and the build.
 
 ## Tests
 
-Open **Window > General > Test Runner**, choose **EditMode** and click **Run All**. The tests cover the session
-state machine and clock, recording rules and limits, scoring and ring boundaries, ballistics and zeroing,
-snapshots and analysis, replay timing, the session file format, the database mapping, upload service and settings,
-the UDP parser and listener (using real sockets on the local machine), and report generation.
+Open **Window > General > Test Runner** and click **Run All** on each tab.
+
+- **EditMode** covers the session state machine and clock, recording rules and limits, scoring and ring
+  boundaries, ballistics and zeroing, snapshots and analysis, replay timing, the session file format, the database
+  mapping, upload service and settings, the UDP parser and listener (using real sockets on the local machine), and
+  report generation.
+- **PlayMode** loads the real scene and checks that everything is connected, that the session controls follow the
+  session flow, that UDP commands are answered and reach the session through the main thread, and that leaving
+  the scene releases the UDP ports. Close any running copy of the game first, as it would hold the ports. These
+  tests never complete a session, so nothing is added to the history or the database.
 
 ---
 

@@ -34,6 +34,15 @@ namespace PrecisionRange.Presentation
             _root.SetActive(true);
         }
 
+        /// <summary>Closes the dialog without running either action, for when the question no longer applies.</summary>
+        public void Dismiss()
+        {
+            if (IsOpen)
+            {
+                Close(null);
+            }
+        }
+
         private void Awake()
         {
             _root.SetActive(false);

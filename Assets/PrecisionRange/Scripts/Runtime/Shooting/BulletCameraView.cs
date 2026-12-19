@@ -27,6 +27,19 @@ namespace PrecisionRange.Shooting
 
         public void Initialize(TrajectoryView trajectories) => _trajectories = trajectories;
 
+        public Camera Camera => _camera != null ? _camera : _camera = GetComponent<Camera>();
+
+        /// <summary>Clears the hold and the speed so the next replay starts fresh.</summary>
+        public void ResetState()
+        {
+            _holdRemaining = 0f;
+            PlaybackRate = 1f;
+            if (_hasRestPose)
+            {
+                transform.SetPositionAndRotation(_restPosition, _restRotation);
+            }
+        }
+
         /// <summary>Replay speed for the hold and the return move; 0 while paused.</summary>
         public float PlaybackRate { get; set; } = 1f;
 
@@ -57,7 +70,7 @@ namespace PrecisionRange.Shooting
             _restPosition = position;
             Vector3 forward = lookAt - position;
             _restRotation = forward.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(forward) : Quaternion.identity;
-            if (!_hasRestPose || !_camera.enabled)
+            if (!_hasRestPose || !Camera.enabled)
             {
                 transform.SetPositionAndRotation(_restPosition, _restRotation);
             }
@@ -69,7 +82,7 @@ namespace PrecisionRange.Shooting
 
         private void LateUpdate()
         {
-            if (!_camera.enabled || _trajectories == null)
+            if (!Camera.enabled || _trajectories == null)
             {
                 return;
             }

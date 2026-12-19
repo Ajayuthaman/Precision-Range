@@ -135,9 +135,18 @@ namespace PrecisionRange.Networking
 
         public void Dispose()
         {
+            if (!_started)
+            {
+                return;
+            }
+
             foreach (UdpPortReceiver receiver in _receivers)
             {
                 receiver.Stop();
+            }
+
+            while (_received.TryDequeue(out _))
+            {
             }
 
             _started = false;

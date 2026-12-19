@@ -110,6 +110,21 @@ namespace PrecisionRange.Tests.EditMode.Domain
                 Array.Empty<ShotRecord>()));
         }
 
+        [Test]
+        public void Rejects_ShotLimitReasonWithoutAllShots()
+        {
+            Assert.Throws<ArgumentException>(() => new SessionSnapshot(
+                SessionId,
+                ShooterIdentity.CreatePlaceholder(),
+                DomainTestData.Scenario,
+                SessionSettings.CreateDefault(),
+                DomainTestData.StartTimeUtc,
+                DomainTestData.StartTimeUtc.AddSeconds(5d),
+                5d,
+                SessionEndReason.ShotLimitReached,
+                new[] { Shot(1, DomainTestData.OutcomeAt(0d, 0d)) }));
+        }
+
         private static ShotRecord Shot(int number, ShotOutcome outcome) =>
             new ShotRecord(Guid.NewGuid(), SessionId, number, number, DomainTestData.StartTimeUtc.AddSeconds(number), DomainTestData.AnyMouse, outcome);
 

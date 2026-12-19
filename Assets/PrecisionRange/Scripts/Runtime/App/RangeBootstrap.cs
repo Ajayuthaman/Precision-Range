@@ -57,6 +57,8 @@ namespace PrecisionRange.App
 
         public RangeSessionController Controller => _controller;
 
+        public RemoteControl Remote => _remote;
+
         private void Awake()
         {
             if (!HasAllReferences())
@@ -141,7 +143,7 @@ namespace PrecisionRange.App
             _database = DatabaseSync.Create(Application.persistentDataPath);
             if (_database.IsAvailable && _database.HasPending)
             {
-                _database.ResumePending(store.LoadAll().Sessions);
+                _database.ResumePending(store.LoadSessions(_database.PendingIds));
             }
 
             _review = new ReviewController(recorder, store, _hud, _results, _history, _replay, _database);

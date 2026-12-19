@@ -19,6 +19,12 @@ namespace PrecisionRange.App
         private readonly Dictionary<Guid, SessionSnapshot> _waiting = new Dictionary<Guid, SessionSnapshot>();
         private readonly string _unavailableReason;
 
+        // Failed uploads are retried after 30 s, then 60 s, 120 s ... up to 5 minutes between attempts.
+        private const float FirstRetryDelaySeconds = 30f;
+        private const float MaxRetryDelaySeconds = 300f;
+        private float _retryDelay = FirstRetryDelaySeconds;
+        private float _nextRetryAt = float.PositiveInfinity;
+
         private DatabaseSync(ResultUploadService uploads, PendingUploadList pending, string unavailableReason)
         {
             _uploads = uploads;
@@ -100,7 +106,23 @@ namespace PrecisionRange.App
 
         public bool HasPending => _pending.Ids.Count > 0;
 
-        public void Tick() => _uploads?.Tick();
+        /// <summary>Sessions saved locally but not yet uploaded.</summary>
+        public IReadOnlyCollection<Guid> PendingIds => _pending.Ids;
+
+        public void Tick()
+        {
+            if (_uploads == null)
+            {
+                return;
+            }
+
+            _uploads.Tick();
+            if (Time.unscaledTime >= _nextRetryAt)
+            {
+                _nextRetryAt = float.PositiveInfinity;
+                RetryFailed();
+            }
+        }
 
         /// <summary>One line for the results screen.</summary>
         public string Describe(Guid sessionId)
@@ -138,6 +160,18 @@ namespace PrecisionRange.App
             }
         }
 
+        private void RetryFailed()
+        {
+            foreach (SessionSnapshot waiting in new List<SessionSnapshot>(_waiting.Values))
+            {
+                UploadStatus waitingStatus = _uploads.GetStatus(waiting.SessionId);
+                if (waitingStatus == null || waitingStatus.State == UploadState.Failed)
+                {
+                    _uploads.Submit(waiting);
+                }
+            }
+        }
+
         private void TryRemember(SessionSnapshot snapshot)
         {
             _waiting[snapshot.SessionId] = snapshot;
@@ -158,19 +192,23 @@ namespace PrecisionRange.App
             {
                 _waiting.Remove(status.SessionId);
                 TryForget(status.SessionId);
+                _retryDelay = FirstRetryDelaySeconds;
+                if (_waiting.Count == 0)
+                {
+                    _nextRetryAt = float.PositiveInfinity;
+                }
 
                 // The database is reachable again: send anything that failed earlier.
-                foreach (SessionSnapshot waiting in new List<SessionSnapshot>(_waiting.Values))
-                {
-                    UploadStatus waitingStatus = _uploads.GetStatus(waiting.SessionId);
-                    if (waitingStatus == null || waitingStatus.State == UploadState.Failed)
-                    {
-                        _uploads.Submit(waiting);
-                    }
-                }
+                RetryFailed();
             }
             else if (status.State == UploadState.Failed)
             {
+                // Several sessions failing in the same outage schedule one retry and lengthen the delay once.
+                if (float.IsPositiveInfinity(_nextRetryAt))
+                {
+                    _nextRetryAt = Time.unscaledTime + _retryDelay;
+                    _retryDelay = Mathf.Min(_retryDelay * 2f, MaxRetryDelaySeconds);
+                }
                 Debug.LogWarning($"Database upload of session {status.SessionId:D} failed: {status.Message}\n{status.Error}");
             }
 

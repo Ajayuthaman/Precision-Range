@@ -74,10 +74,11 @@ namespace PrecisionRange.Presentation
             }
         }
 
-        private void Awake()
-        {
-            _closeButton.onClick.AddListener(() => _root.SetActive(false));
-        }
+        private void OnEnable() => _closeButton.onClick.AddListener(Close);
+
+        private void OnDisable() => _closeButton.onClick.RemoveListener(Close);
+
+        private void Close() => _root.SetActive(false);
 
         private void Update()
         {

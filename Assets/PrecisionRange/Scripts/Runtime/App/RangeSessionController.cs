@@ -244,6 +244,13 @@ namespace PrecisionRange.App
 
         private void OnStateChanged(SessionState previous, SessionState current)
         {
+            // The restart question is asked while paused; if the session resumes or ends some other way
+            // (for example a remote command), the question no longer applies.
+            if (current != SessionState.Paused)
+            {
+                _views.ConfirmDialog.Dismiss();
+            }
+
             // Completion has its own, more detailed message, written once the session has been saved.
             if (current != SessionState.Completed)
             {
