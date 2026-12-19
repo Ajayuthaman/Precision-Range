@@ -30,6 +30,7 @@ namespace PrecisionRange.App
         private string _lastStorageNote;
         private string _shownStorageNote;
         private float _resultsCountdown = -1f;
+        private bool _hasHistory;
 
         public ReviewController(
             SessionRecorder recorder,
@@ -62,11 +63,33 @@ namespace PrecisionRange.App
             _history.CloseRequested += CloseAll;
             _database.StatusChanged += OnDatabaseStatusChanged;
 
+            _hasHistory = _store.HasSessions();
             UpdateReviewButtons();
         }
 
         /// <summary>True while a review panel covers the range; shooting is disabled meanwhile.</summary>
         public bool IsOpen => _results.IsOpen || _history.IsOpen;
+
+        /// <summary>True between the end of a session and its results opening.</summary>
+        public bool IsCompletionPending => _resultsCountdown >= 0f && _lastSnapshot != null && _recorder.State == SessionState.Completed;
+
+        /// <summary>0 when the session has just ended, 1 when its results open.</summary>
+        public float CompletionProgress => IsCompletionPending ? Mathf.Clamp01(1f - (_resultsCountdown / ResultsDelaySeconds)) : 1f;
+
+        public SessionSnapshot LastSnapshot => _lastSnapshot;
+
+        /// <summary>Where the last session has been saved so far: the local file and the database.</summary>
+        public string CompletionStatus =>
+            _lastSnapshot == null ? string.Empty : _lastStorageNote + "   \u00B7   " + _database.Describe(_lastSnapshot.SessionId);
+
+        /// <summary>Opens the results straight away instead of waiting for the short pause after a session.</summary>
+        public void SkipCompletion()
+        {
+            if (IsCompletionPending)
+            {
+                ShowLastResults();
+            }
+        }
 
         public void Tick(float deltaTime)
         {
@@ -119,7 +142,10 @@ namespace PrecisionRange.App
             }
 
             _database.Submit(snapshot);
-            _hud.SetMessage(SessionText.Completion(snapshot) + " " + saveMessage);
+            Debug.Log(SessionText.Completion(snapshot) + " " + saveMessage);
+
+            // The completion card shows the outcome, so the toast is cleared rather than repeating it.
+            _hud.SetMessage(string.Empty);
             _resultsCountdown = ResultsDelaySeconds;
             UpdateReviewButtons();
         }
@@ -228,7 +254,7 @@ namespace PrecisionRange.App
         private void UpdateReviewButtons()
         {
             bool betweenSessions = _recorder.State == SessionState.Idle || _recorder.State == SessionState.Completed;
-            _hud.SetReviewAvailability(betweenSessions && _lastSnapshot != null, betweenSessions);
+            _hud.SetReviewAvailability(betweenSessions && _lastSnapshot != null, betweenSessions && (_hasHistory || _lastSnapshot != null));
         }
     }
 }

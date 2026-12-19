@@ -77,8 +77,11 @@ being stripped in builds.
 | Left click | Fire |
 | Hold right click | Raise the rifle and look through the scope |
 | Hold Shift | Hold breath (steadies the aim for a few seconds) |
-| START / PAUSE / RESUME / RESTART / END | Session controls at the bottom of the screen |
-| RESULTS / HISTORY | Header buttons for the latest results and earlier sessions |
+| START | Begins a session (centre card shown before each session) |
+| PAUSE / RESTART / END | Control bar at the bottom, shown while a session is running |
+| Esc | Pause or resume |
+| RESUME / RESTART / END | Pause card, shown while paused |
+| RESULTS / HISTORY | Header buttons for the latest results and earlier sessions, shown between sessions |
 | F2 | Show or hide the network panel |
 | Alt + Enter | Toggle fullscreen |
 
@@ -92,8 +95,18 @@ being stripped in builds.
 | **Restart** | Asks for confirmation, then discards the current session and returns to the start. |
 | **End** | Finishes the session and keeps its results. |
 
-A session ends when the shooter ends it, when the 60 seconds run out, or when the 10th shot is fired. The results
-screen opens automatically a moment later.
+A session ends when the shooter ends it, when the 60 seconds run out, or when the 10th shot is fired.
+
+The screen only offers what applies at each moment:
+
+- **Before a session** a briefing card shows the shooter, the rules and the controls, with a **START** button. The
+  rifle is carried lowered and can't be aimed or scoped until the session starts.
+- **While running** the control bar offers PAUSE, RESTART and END.
+- **While paused** the range is dimmed and a pause card shows the time left, shots and score, with RESUME, RESTART
+  and END. The rifle is held still and the scope is lowered.
+- **When the session ends** a completion card shows why it ended and the score, with a progress bar and the save
+  status, while the last bullet lands and the session is saved (about 1.5 s). The results then open; click or press
+  Space to open them straight away.
 
 The dashboard always shows time remaining, shots fired out of 10, score, the last shot and the session status.
 Shots are only recorded while a session is running: not before **Start**, while paused, after the end or after
@@ -131,7 +144,7 @@ Opens after each session, or later from **RESULTS** / **HISTORY**. It shows:
 - A **shot table**: time, ring, result, points, impact position and distance from the centre.
 - **Statistics**: average per shot, mean point of impact, extreme spread, mean radius, best shot, shot interval and
   shots per ring.
-- A **trajectory profile** chart of each shot's height above the line of fire.
+- **Flight paths** of every shot from the side and from above, measured from the target centre, with the board and its rings drawn at the target distance. Misses that pass the board continue to the back wall. The caption gives the average rise above the line of fire.
 - The local save and database status.
 
 **HISTORY** lists every saved session, newest first. Selecting one opens its results, from where it can be

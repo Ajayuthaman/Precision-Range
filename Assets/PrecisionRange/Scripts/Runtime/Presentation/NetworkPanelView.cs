@@ -78,7 +78,7 @@ namespace PrecisionRange.Presentation
 
         private void OnDisable() => _closeButton.onClick.RemoveListener(Close);
 
-        private void Close() => _root.SetActive(false);
+        public void Close() => _root.SetActive(false);
 
         private void Update()
         {

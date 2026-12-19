@@ -27,7 +27,10 @@ namespace PrecisionRange.Shooting
         [Header("Parts")]
         [SerializeField] private GameObject _model;
         [SerializeField] private Transform _muzzle;
+        [Tooltip("Turns to lift the bolt handle.")]
         [SerializeField] private Transform _bolt;
+        [Tooltip("Slides back and forward. Leave empty if the bolt handle also slides.")]
+        [SerializeField] private Transform _boltSlide;
         [SerializeField] private Transform _ejectionPort;
         [SerializeField] private GameObject _muzzleFlash;
         [SerializeField] private Light _flashLight;
@@ -57,7 +60,8 @@ namespace PrecisionRange.Shooting
         [SerializeField, Min(0f)] private float _boltDelaySeconds = 0.16f;
         [SerializeField, Min(0.01f)] private float _boltLiftSeconds = 0.07f;
         [SerializeField, Min(0.01f)] private float _boltTravelSeconds = 0.09f;
-        [SerializeField, Range(0f, 90f)] private float _boltLiftDegrees = 65f;
+        [Tooltip("Negative turns the handle the other way.")]
+        [SerializeField, Range(-90f, 90f)] private float _boltLiftDegrees = 65f;
         [SerializeField, Min(0f)] private float _boltTravelMetres = 0.06f;
 
         [Header("Effects")]
@@ -65,6 +69,11 @@ namespace PrecisionRange.Shooting
         [SerializeField, Range(0f, 1f)] private float _gunshotVolume = 0.8f;
         [SerializeField, Range(0f, 1f)] private float _boltVolume = 0.35f;
         [SerializeField, Min(0.1f)] private float _shellLifetimeSeconds = 1.2f;
+
+        [Header("Lowered (between sessions)")]
+        [SerializeField] private Vector3 _loweredOffset = new Vector3(0.03f, -0.07f, -0.05f);
+        [SerializeField] private Vector3 _loweredAngles = new Vector3(28f, -14f, 10f);
+        [SerializeField, Min(0.1f)] private float _lowerSharpness = 6f;
 
         [Header("Sound Overrides")]
         [SerializeField] private AudioClip _gunshotClip;
@@ -78,7 +87,11 @@ namespace PrecisionRange.Shooting
         private Vector3 _muzzleLocalPosition;
         private Vector3 _boltRestPosition;
         private Quaternion _boltRestRotation;
+        private Vector3 _boltLiftAxis;
+        private Vector3 _boltTravelOffset;
         private float _aimDownSightsBlend;
+        private bool _lowered;
+        private float _loweredBlend;
 
         private Vector3 _aimPoint;
         private bool _hasAimPoint;
@@ -130,6 +143,9 @@ namespace PrecisionRange.Shooting
             _aimDownSightsBlend = Mathf.Clamp01(blend);
         }
 
+        /// <summary>Lowers the rifle to a relaxed carry when no session is running, and raises it again.</summary>
+        public void SetLowered(bool lowered) => _lowered = lowered;
+
         public void SetModelVisible(bool visible)
         {
             if (_model.activeSelf != visible)
@@ -163,8 +179,15 @@ namespace PrecisionRange.Shooting
             _muzzleLocalPosition = transform.InverseTransformPoint(_muzzle.position);
             _aimRotation = transform.rotation;
             _previousTargetRotation = _aimRotation;
-            _boltRestPosition = _bolt.localPosition;
+            // The bolt turns about the barrel and slides straight back, measured in the rifle's own axes, so
+            // models whose bones point in other directions or are scaled still move correctly.
+            Transform slide = _boltSlide != null ? _boltSlide : _bolt;
+            _boltRestPosition = slide.localPosition;
             _boltRestRotation = _bolt.localRotation;
+            _boltLiftAxis = Quaternion.Inverse(_bolt.rotation) * transform.forward;
+            _boltTravelOffset = slide.parent != null
+                ? slide.parent.InverseTransformVector(-transform.forward * _boltTravelMetres)
+                : -transform.forward * _boltTravelMetres;
 
             _gunshot = _gunshotClip != null ? _gunshotClip : GunshotSound.Create();
             _boltOpen = _boltOpenClip != null ? _boltOpenClip : BoltSound.CreateOpen();
@@ -228,13 +251,18 @@ namespace PrecisionRange.Shooting
             _recoilPosition.Step(Vector3.zero, _springStiffness, _springDamping, deltaTime);
             _recoilRotation.Step(Vector3.zero, _springStiffness, _springDamping, deltaTime);
 
+            _loweredBlend = Mathf.Lerp(_loweredBlend, _lowered ? 1f : 0f, 1f - Mathf.Exp(-_lowerSharpness * deltaTime));
+            float lowered = Mathf.SmoothStep(0f, 1f, _loweredBlend);
+
             Vector3 holdPosition = Vector3.Lerp(_hipPosition, _aimDownSightsPosition, Mathf.SmoothStep(0f, 1f, _aimDownSightsBlend));
             Quaternion offsetRotation = Quaternion.Euler(_recoilRotation.Value + _sway.Value);
-            transform.rotation = _aimRotation * offsetRotation;
+            Quaternion aimed = _aimRotation * offsetRotation;
+            Quaternion carried = aimed * Quaternion.Euler(_loweredAngles);
+            transform.rotation = Quaternion.Slerp(aimed, carried, lowered);
 
             // The recoil offset is expressed along the rifle's own axes (back = towards the shoulder).
             Vector3 localOffset = transform.localRotation * _recoilPosition.Value;
-            transform.localPosition = holdPosition + localOffset;
+            transform.localPosition = holdPosition + localOffset + (_loweredOffset * lowered);
         }
 
         private void UpdateBolt(float deltaTime)
@@ -309,9 +337,10 @@ namespace PrecisionRange.Shooting
         /// <param name="travel">0 = bolt closed, 1 = bolt fully back.</param>
         private void PoseBolt(float lift, float travel)
         {
-            // Rotating about the rifle's forward axis swings the handle (on the right side) upwards.
-            _bolt.localRotation = _boltRestRotation * Quaternion.Euler(0f, 0f, lift * _boltLiftDegrees);
-            _bolt.localPosition = _boltRestPosition + (Vector3.back * (travel * _boltTravelMetres));
+            // Rotating about the barrel swings the handle (on the right side) upwards.
+            _bolt.localRotation = _boltRestRotation * Quaternion.AngleAxis(lift * _boltLiftDegrees, _boltLiftAxis);
+            Transform slide = _boltSlide != null ? _boltSlide : _bolt;
+            slide.localPosition = _boltRestPosition + (_boltTravelOffset * travel);
         }
 
         private void EjectCase()

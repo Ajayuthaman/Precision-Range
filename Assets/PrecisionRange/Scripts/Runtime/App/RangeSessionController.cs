@@ -6,6 +6,7 @@ using PrecisionRange.Domain.Shots;
 using PrecisionRange.Presentation;
 using PrecisionRange.Shooting;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PrecisionRange.App
 {
@@ -20,6 +21,7 @@ namespace PrecisionRange.App
         public TrajectoryView Trajectories;
         public ImpactMarkerView ImpactMarkers;
         public ConfirmDialogView ConfirmDialog;
+        public NetworkPanelView NetworkPanel;
 
         /// <summary>True while the results or history panel is open.</summary>
         public Func<bool> IsReviewOpen;
@@ -66,7 +68,7 @@ namespace PrecisionRange.App
 
             _views.Hud.SetShooter(_recorder.Shooter.DisplayName, _recorder.Shooter.ShooterId);
             _views.Hud.SetLastShot(AnalysisText.NotAvailable);
-            _views.Hud.SetMessage(SessionText.StateMessage(_recorder.State));
+            _views.Hud.SetMessage(string.Empty);
             RefreshHud();
         }
 
@@ -79,6 +81,7 @@ namespace PrecisionRange.App
         public void Tick(float deltaTime)
         {
             _recorder.Tick(deltaTime);
+            HandlePauseKey();
             UpdateAiming(deltaTime);
             RefreshHud();
         }
@@ -149,11 +152,20 @@ namespace PrecisionRange.App
             if (_views.IsReplayActive())
             {
                 // The replay drives the rifle, camera and scope; the shooter only uses the replay controls.
+                // The session has ended by now, so the rifle must be raised again for the replay to aim it.
+                _views.Rifle.SetLowered(false);
                 _views.Crosshair.Render(pointer.Pixels, false);
                 Cursor.visible = true;
                 return;
             }
 
+            if (_recorder.State != SessionState.Running)
+            {
+                HoldRifle(_recorder.State);
+                return;
+            }
+
+            _views.Rifle.SetLowered(false);
             if (!pointer.HasPointer)
             {
                 _views.CameraRig.SetScope(false, Vector3.zero);
@@ -188,6 +200,60 @@ namespace PrecisionRange.App
             if (aiming && pointer.FirePressed && _views.Rifle.IsReady)
             {
                 Fire(pointer, aimPoint);
+            }
+        }
+
+        /// <summary>
+        /// Outside a running session the rifle can't be aimed or scoped: it is carried lowered before and after a
+        /// session, and held still where it was while paused. Breathing sway is not advanced either.
+        /// </summary>
+        private void HoldRifle(SessionState state)
+        {
+            CameraRig cameraRig = _views.CameraRig;
+            cameraRig.SetScope(false, Vector3.zero);
+
+            if (state != SessionState.Paused)
+            {
+                _views.Rifle.SetLowered(true);
+                _views.Rifle.AimAt(_targetPlane.Centre.ToUnity());
+            }
+
+            bool scoped = cameraRig.IsScoped;
+            _views.Rifle.SetAimDownSights(cameraRig.ScopeBlend);
+            _views.Rifle.SetModelVisible(!scoped);
+            _views.ScopeOverlay.SetVisible(scoped);
+            _views.Crosshair.Render(Vector2.zero, false);
+            Cursor.visible = true;
+        }
+
+        /// <summary>Esc pauses and resumes, unless a dialog, review panel or replay has the focus.</summary>
+        private void HandlePauseKey()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            // Esc closes the network panel first, so it doesn't pause the session behind it.
+            if (_views.NetworkPanel != null && _views.NetworkPanel.IsOpen)
+            {
+                _views.NetworkPanel.Close();
+                return;
+            }
+
+            if (_views.ConfirmDialog.IsOpen || _views.IsReviewOpen() || _views.IsReplayActive())
+            {
+                return;
+            }
+
+            if (_recorder.State == SessionState.Running)
+            {
+                _recorder.Pause();
+            }
+            else if (_recorder.State == SessionState.Paused)
+            {
+                _recorder.Resume();
             }
         }
 
@@ -251,10 +317,15 @@ namespace PrecisionRange.App
                 _views.ConfirmDialog.Dismiss();
             }
 
+            // Before a session and while paused the centre cards explain what to do, so the toast stays empty.
             // Completion has its own, more detailed message, written once the session has been saved.
-            if (current != SessionState.Completed)
+            if (current == SessionState.Running)
             {
                 _views.Hud.SetMessage(SessionText.StateMessage(current));
+            }
+            else if (current != SessionState.Completed)
+            {
+                _views.Hud.SetMessage(string.Empty);
             }
         }
 

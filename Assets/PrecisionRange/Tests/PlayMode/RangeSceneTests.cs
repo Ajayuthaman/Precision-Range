@@ -78,6 +78,35 @@ namespace PrecisionRange.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator BeforeStart_TheBriefingCardIsShown()
+        {
+            SessionOverlayView overlay = Overlay();
+            yield return null;
+
+            Assert.That(overlay.Shown, Is.EqualTo(SessionCard.Briefing));
+        }
+
+        [UnityTest]
+        public IEnumerator Pausing_ShowsThePauseCardAndLowersTheScope()
+        {
+            SessionOverlayView overlay = Overlay();
+            RangeSessionController controller = _bootstrap.Controller;
+
+            controller.StartSession();
+            yield return null;
+            Assert.That(overlay.Shown, Is.EqualTo(SessionCard.None), "No card covers the range while shooting.");
+
+            controller.PauseSession();
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(overlay.Shown, Is.EqualTo(SessionCard.Pause));
+            Assert.That(UnityEngine.Object.FindAnyObjectByType<PrecisionRange.Shooting.CameraRig>().IsScoped, Is.False);
+
+            controller.ResumeSession();
+            yield return null;
+            Assert.That(overlay.Shown, Is.EqualTo(SessionCard.None));
+        }
+
+        [UnityTest]
         public IEnumerator Udp_PingIsAnsweredAndStartReachesTheSession()
         {
             int port = ListeningPort();
@@ -140,6 +169,13 @@ namespace PrecisionRange.Tests.PlayMode
 
             // Reload so TearDown has a Range scene to unload.
             yield return SceneManager.LoadSceneAsync(SceneName, LoadSceneMode.Single);
+        }
+
+        private static SessionOverlayView Overlay()
+        {
+            SessionOverlayView overlay = UnityEngine.Object.FindAnyObjectByType<SessionOverlayView>(FindObjectsInactive.Include);
+            Assume.That(overlay, Is.Not.Null, "The interface has no session cards; run Precision Range > Update UI Prefabs.");
+            return overlay;
         }
 
         private int ListeningPort()

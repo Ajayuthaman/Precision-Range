@@ -77,6 +77,10 @@ namespace PrecisionRange.Persistence
             return path;
         }
 
+        /// <summary>True if at least one session file exists, without reading any of them.</summary>
+        public bool HasSessions() =>
+            Directory.Exists(DirectoryPath) && Directory.EnumerateFiles(DirectoryPath, "*" + FileExtension).Any();
+
         /// <summary>Loads every readable session; damaged or foreign files are listed instead of stopping the load.</summary>
         public HistoryLoadResult LoadAll()
         {

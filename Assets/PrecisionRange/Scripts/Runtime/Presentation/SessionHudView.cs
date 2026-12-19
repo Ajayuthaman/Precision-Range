@@ -47,6 +47,15 @@ namespace PrecisionRange.Presentation
         [SerializeField] private Button _resultsButton;
         [SerializeField] private Button _historyButton;
 
+        private bool _resultsAvailable;
+        private bool _historyAvailable;
+
+        [Header("Hints")]
+        [SerializeField] private GameObject _controlsHint;
+
+        [Header("Panels")]
+        [SerializeField] private GameObject _sessionCard;
+
         [Header("Colours")]
         [SerializeField] private Color _timeNormalColor = UiPalette.Text;
         [SerializeField] private Color _timeWarningColor = UiPalette.Warning;
@@ -83,6 +92,12 @@ namespace PrecisionRange.Presentation
 
         public event Action HistoryRequested;
 
+        /// <summary>
+        /// True when the centre cards handle starting, pausing and finishing; otherwise the dock keeps every control
+        /// and greys out the ones that don't apply.
+        /// </summary>
+        public bool CentreCardsAvailable { get; set; } = true;
+
         public void SetShooter(string displayName, string shooterId)
         {
             _shooterText.text = $"{displayName}  ·  {shooterId}";
@@ -117,11 +132,37 @@ namespace PrecisionRange.Presentation
             _canvasGroup.interactable = visible;
         }
 
-        /// <summary>Review buttons are offered only between sessions, so reviewing never interrupts shooting.</summary>
+        /// <summary>Hides the time, shots and score panel while the briefing card is up.</summary>
+        public void SetSessionCardVisible(bool visible)
+        {
+            if (_sessionCard != null && _sessionCard.activeSelf != visible)
+            {
+                _sessionCard.SetActive(visible);
+            }
+        }
+
+        /// <summary>RESULTS and HISTORY are shown only between sessions and only when there is something to open.</summary>
         public void SetReviewAvailability(bool resultsAvailable, bool historyAvailable)
         {
-            _resultsButton.interactable = resultsAvailable;
-            _historyButton.interactable = historyAvailable;
+            _resultsAvailable = resultsAvailable;
+            _historyAvailable = historyAvailable;
+            ApplyReviewButtons();
+        }
+
+        private void ApplyReviewButtons()
+        {
+            if (!CentreCardsAvailable)
+            {
+                _resultsButton.interactable = _resultsAvailable;
+                _historyButton.interactable = _historyAvailable;
+                return;
+            }
+
+            bool betweenSessions = _shownState == SessionState.Idle || _shownState == SessionState.Completed;
+            _resultsButton.interactable = true;
+            _historyButton.interactable = true;
+            SetShown(_resultsButton, betweenSessions && _resultsAvailable);
+            SetShown(_historyButton, betweenSessions && _historyAvailable);
         }
 
         public void Render(SessionState state, double remainingSeconds, double timeLimitSeconds, int shotCount, int maxShots, int score)
@@ -211,19 +252,68 @@ namespace PrecisionRange.Presentation
             }
         }
 
+        /// <summary>
+        /// Only the controls that apply are shown. The control dock is for a running session; starting, pausing
+        /// and finishing are handled by the centre cards, and review buttons appear only between sessions.
+        /// </summary>
         private void ApplyState(SessionState state)
         {
             _statusText.text = SessionText.StatusLabel(state);
             _statusBackground.color = StatusColor(state);
 
-            _startButton.interactable = state == SessionState.Idle || state == SessionState.Completed;
+            bool running = state == SessionState.Running;
+            bool betweenSessions = state == SessionState.Idle || state == SessionState.Completed;
+            if (!CentreCardsAvailable)
+            {
+                ApplyFullDock(state, betweenSessions);
+                return;
+            }
+
+            _pauseButton.interactable = true;
+            _restartButton.interactable = true;
+            _endButton.interactable = true;
+            SetShown(_startButton, false);
+            SetShown(_resumeButton, false);
+            SetShown(_pauseButton, running);
+            SetShown(_restartButton, running);
+            SetShown(_endButton, running);
+            _startButton.transform.parent.gameObject.SetActive(running);
+
+            ApplyReviewButtons();
+            if (_controlsHint != null)
+            {
+                _controlsHint.SetActive(running);
+            }
+
+            // Force the time colours to be re-evaluated for the new state.
+            _shownTenths = -1;
+        }
+
+        private void ApplyFullDock(SessionState state, bool betweenSessions)
+        {
+            _startButton.transform.parent.gameObject.SetActive(true);
+            SetShown(_startButton, true);
+            SetShown(_pauseButton, true);
+            SetShown(_resumeButton, true);
+            SetShown(_restartButton, true);
+            SetShown(_endButton, true);
+            SetShown(_resultsButton, true);
+            SetShown(_historyButton, true);
+            ApplyReviewButtons();
+            _startButton.interactable = betweenSessions;
             _pauseButton.interactable = state == SessionState.Running;
             _resumeButton.interactable = state == SessionState.Paused;
             _restartButton.interactable = state != SessionState.Idle;
             _endButton.interactable = state == SessionState.Running || state == SessionState.Paused;
-
-            // Force the time colours to be re-evaluated for the new state.
             _shownTenths = -1;
+        }
+
+        private static void SetShown(Button button, bool shown)
+        {
+            if (button.gameObject.activeSelf != shown)
+            {
+                button.gameObject.SetActive(shown);
+            }
         }
 
         private Color StatusColor(SessionState state)

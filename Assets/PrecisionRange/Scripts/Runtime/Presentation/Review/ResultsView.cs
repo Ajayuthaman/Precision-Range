@@ -87,6 +87,9 @@ namespace PrecisionRange.Presentation
 
         public void Hide() => _root.SetActive(false);
 
+        /// <summary>The target the flight paths are measured against.</summary>
+        public void SetTarget(PrecisionRange.Domain.Geometry.TargetPlane target) => _trajectoryChart.SetTarget(target);
+
         public void SetStorageNote(string storageNote) => _storageText.text = storageNote;
 
         private void Awake() => _root.SetActive(false);

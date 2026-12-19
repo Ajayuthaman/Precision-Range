@@ -44,6 +44,7 @@ namespace PrecisionRange.App
         [Header("Replay")]
         [SerializeField] private ReplayView _replayView;
         [SerializeField] private NetworkPanelView _networkPanel;
+        [SerializeField] private SessionOverlayView _sessionOverlay;
         [SerializeField] private Camera _sideCamera;
         [SerializeField] private Camera _targetCamera;
         [SerializeField] private Camera _freeCamera;
@@ -51,6 +52,7 @@ namespace PrecisionRange.App
 
         private RangeSessionController _controller;
         private RemoteControl _remote;
+        private SessionOverlayController _overlay;
         private ReviewController _review;
         private ReplayController _replay;
         private DatabaseSync _database;
@@ -86,6 +88,7 @@ namespace PrecisionRange.App
             _remote.Tick();
             _controller.Tick(deltaTime);
             _review.Tick(deltaTime);
+            _overlay?.Tick();
             _replay.Tick(deltaTime);
 
             if (_networkPanel != null)
@@ -106,6 +109,7 @@ namespace PrecisionRange.App
         {
             // Stopping the listener first closes its sockets and ends the receive threads.
             _remote?.Dispose();
+            _overlay?.Dispose();
             _controller?.Dispose();
             _review?.Dispose();
             _replay?.Dispose();
@@ -120,6 +124,7 @@ namespace PrecisionRange.App
 
             _target.Build(scenario.ScoringRules);
             _impactMarkers.Initialize(targetPlane);
+            _results.SetTarget(targetPlane);
 
             var resolver = new ShotResolver(new BallisticSimulator(scenario.Ballistics), targetPlane, scenario.ScoringRules, _configuration.CreateEnclosure());
             var recorder = new SessionRecorder(_configuration.CreateSessionSettings(), _configuration.CreateShooter(), scenario);
@@ -158,12 +163,25 @@ namespace PrecisionRange.App
                 Trajectories = _trajectories,
                 ImpactMarkers = _impactMarkers,
                 ConfirmDialog = _confirmDialog,
+                NetworkPanel = _networkPanel,
                 IsReviewOpen = () => _review.IsOpen,
                 IsReplayActive = () => _replay.IsActive,
             };
 
+            // Interfaces saved before the centre cards existed keep the full control dock instead.
+            _hud.CentreCardsAvailable = _sessionOverlay != null;
+            if (_sessionOverlay == null)
+            {
+                Debug.LogWarning("No session cards in the interface; run Precision Range > Update UI Prefabs to add them.");
+            }
+
             var aimSway = new AimSway(_configuration.AimSway);
             _controller = new RangeSessionController(recorder, resolver, targetPlane, new ShooterInput(_cameraRig.Camera), aimSway, views);
+            if (_sessionOverlay != null)
+            {
+                _overlay = new SessionOverlayController(_sessionOverlay, _controller, _review, _replay, _confirmDialog, _hud);
+            }
+
             _remote = RemoteControl.Create(Application.persistentDataPath, _controller, _review, _replay, _hud);
         }
 

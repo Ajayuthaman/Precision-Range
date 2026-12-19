@@ -67,6 +67,40 @@ namespace PrecisionRange.Tests.EditMode.Domain
         }
 
         [Test]
+        public void ProfileToEndPoint_LeavesOutTheFlightPastIt()
+        {
+            var path = new[]
+            {
+                new TrajectoryPoint(0d, new Vector3D(0d, 1d, 0d)),
+                new TrajectoryPoint(0.01d, new Vector3D(0d, 1.02d, 5d)),
+                new TrajectoryPoint(0.03d, new Vector3D(0d, 0.99d, 10.9d)),
+            };
+
+            IReadOnlyList<ProfilePoint> profile = TrajectoryProfile.Compute(path, new Vector3D(0d, 1d, 10d));
+
+            Assert.That(profile.Count, Is.EqualTo(3));
+            Assert.That(profile[1].HeightMetres, Is.EqualTo(0.02d).Within(1e-4));
+            Assert.That(profile[2].DistanceMetres, Is.EqualTo(10d).Within(1e-12));
+            Assert.That(profile[2].HeightMetres, Is.EqualTo(0d).Within(1e-12));
+        }
+
+        [Test]
+        public void ProfileToEndPoint_KeepsAPathThatStopsShortOfIt()
+        {
+            var path = new[]
+            {
+                new TrajectoryPoint(0d, new Vector3D(0d, 1d, 0d)),
+                new TrajectoryPoint(0.01d, new Vector3D(0.5d, 1d, 4d)),
+                new TrajectoryPoint(0.02d, new Vector3D(1d, 1d, 8d)),
+            };
+
+            IReadOnlyList<ProfilePoint> profile = TrajectoryProfile.Compute(path, new Vector3D(1.25d, 1d, 10d));
+
+            Assert.That(profile.Count, Is.EqualTo(3));
+            Assert.That(profile[2].DistanceMetres, Is.EqualTo(Math.Sqrt(65d)).Within(1e-9));
+        }
+
+        [Test]
         public void InvalidPaths_AreRejected()
         {
             Assert.Throws<ArgumentNullException>(() => TrajectoryProfile.Compute(null));
