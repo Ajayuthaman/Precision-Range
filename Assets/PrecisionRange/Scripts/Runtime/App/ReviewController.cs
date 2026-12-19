@@ -78,6 +78,9 @@ namespace PrecisionRange.App
 
         public SessionSnapshot LastSnapshot => _lastSnapshot;
 
+        /// <summary>True when at least one session is saved, so HISTORY has something to list.</summary>
+        public bool HasHistory => _hasHistory || _lastSnapshot != null;
+
         /// <summary>Where the last session has been saved so far: the local file and the database.</summary>
         public string CompletionStatus =>
             _lastSnapshot == null ? string.Empty : _lastStorageNote + "   \u00B7   " + _database.Describe(_lastSnapshot.SessionId);
@@ -161,7 +164,7 @@ namespace PrecisionRange.App
             UpdateReviewButtons();
         }
 
-        private void ShowLastResults()
+        public void ShowLastResults()
         {
             _resultsCountdown = -1f;
             if (_lastSnapshot == null)
@@ -224,7 +227,7 @@ namespace PrecisionRange.App
         /// <summary>Leaving a replay returns to the results of the session that was replayed.</summary>
         private void OnReplayExited(SessionSnapshot snapshot) => ShowResults(snapshot, _shownStorageNote);
 
-        private void ShowHistory()
+        public void ShowHistory()
         {
             _resultsCountdown = -1f;
             HistoryLoadResult loaded = _store.LoadAll();

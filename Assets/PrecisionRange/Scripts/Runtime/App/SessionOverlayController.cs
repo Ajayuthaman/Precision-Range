@@ -46,17 +46,28 @@ namespace PrecisionRange.App
             _view.RestartRequested += _session.RequestRestart;
             _view.EndRequested += _session.EndSession;
             _view.ResultsRequested += _review.SkipCompletion;
+            _view.LastResultsRequested += _review.ShowLastResults;
+            _view.HistoryRequested += _review.ShowHistory;
+            _view.QuitRequested += Quit;
+            _view.SetInstructions(BuildInstructions(session.Recorder));
         }
 
         public void Tick()
         {
             SessionCard wanted = Decide();
             SessionRecorder recorder = _session.Recorder;
-            _hud.SetSessionCardVisible(wanted != SessionCard.Briefing);
+            _hud.SetMenuShown(wanted == SessionCard.Briefing);
 
             switch (wanted)
             {
                 case SessionCard.Briefing:
+                    _view.SetMenuOptions(_review.LastSnapshot != null, _review.HasHistory);
+                    Keyboard escape = Keyboard.current;
+                    if (_view.InstructionsOpen && escape != null && escape.escapeKey.wasPressedThisFrame)
+                    {
+                        _view.CloseInstructions();
+                    }
+
                     if (_view.Shown != SessionCard.Briefing)
                     {
                         bool again = recorder.State == SessionState.Completed;
@@ -115,6 +126,18 @@ namespace PrecisionRange.App
             _view.RestartRequested -= _session.RequestRestart;
             _view.EndRequested -= _session.EndSession;
             _view.ResultsRequested -= _review.SkipCompletion;
+            _view.LastResultsRequested -= _review.ShowLastResults;
+            _view.HistoryRequested -= _review.ShowHistory;
+            _view.QuitRequested -= Quit;
+        }
+
+        private static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            UnityEngine.Application.Quit();
+#endif
         }
 
         private SessionCard Decide()
@@ -149,9 +172,30 @@ namespace PrecisionRange.App
             string points = string.Join(" / ", rules.Zones.Select(zone => zone.Points.ToString(Invariant)));
             return string.Format(
                 Invariant,
-                "<b>{0:0} seconds</b>  \u00B7  <b>{1} shots</b>\n"
-                + "Rings score {2}; outside the rings scores 0.\n\n"
-                + "<size=85%><b>LEFT CLICK</b> fire    <b>HOLD RIGHT CLICK</b> scope    <b>SHIFT</b> hold breath    <b>ESC</b> pause</size>",
+                "<b>{0:0} seconds</b>  \u00B7  <b>{1} shots</b>  \u00B7  rings score {2}",
+                recorder.Settings.TimeLimitSeconds,
+                recorder.Settings.MaxShots,
+                points);
+        }
+
+        private static string BuildInstructions(SessionRecorder recorder)
+        {
+            ScoringRules rules = recorder.Scenario.ScoringRules;
+            string points = string.Join(" / ", rules.Zones.Select(zone => zone.Points.ToString(Invariant)));
+            return string.Format(
+                Invariant,
+                "<b>THE SESSION</b>\n"
+                + "You have {0:0} seconds and {1} shots. The rings score {2} from the centre out; a shot outside them scores 0. "
+                + "The session ends when all shots are fired, the time runs out, or you press END.\n\n"
+                + "<b>CONTROLS</b>\n"
+                + "<b>Left click</b>  fire        <b>Hold right click</b>  scope        <b>Hold Shift</b>  hold breath to steady the scope\n"
+                + "<b>Esc</b>  pause and resume        <b>F2</b>  network panel        <b>Alt+Enter</b>  fullscreen\n\n"
+                + "<b>DURING A SESSION</b>\n"
+                + "PAUSE stops the clock and the rifle. RESTART asks first, then starts again. END finishes early and keeps the shots fired.\n\n"
+                + "<b>AFTER A SESSION</b>\n"
+                + "The results show your score, each shot on the target, the analysis and the flight paths. "
+                + "REPLAY plays the session back from several cameras; EXPORT REPORT saves a printable report. "
+                + "HISTORY lists every saved session.",
                 recorder.Settings.TimeLimitSeconds,
                 recorder.Settings.MaxShots,
                 points);

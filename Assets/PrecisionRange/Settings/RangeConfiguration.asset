@@ -34,3 +34,11 @@ MonoBehaviour:
   _timeStepSeconds: 0.0005
   _maxFlightTimeSeconds: 2
   _trajectorySamples: 24
+  _aimSway:
+    _hipDegrees: 0.35
+    _scopedFactor: 0.5
+    _holdBreathFactor: 0.2
+    _breathsPerSecond: 0.25
+    _holdBreathSeconds: 3.5
+    _recoverySeconds: 3.5
+    _recoveryFactor: 1.8

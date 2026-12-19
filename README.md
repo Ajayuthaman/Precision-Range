@@ -76,12 +76,13 @@ being stripped in builds.
 | Mouse | Aim |
 | Left click | Fire |
 | Hold right click | Raise the rifle and look through the scope |
-| Hold Shift | Hold breath (steadies the aim for a few seconds) |
-| START | Begins a session (centre card shown before each session) |
+| Hold Shift | Hold breath: steadies the aim for up to 3.5 s; the breath bar in the scope view shows what is left, and running out makes the aim shakier while you recover |
+| START | Begins a session, from the start menu shown before each session |
 | PAUSE / RESTART / END | Control bar at the bottom, shown while a session is running |
 | Esc | Pause or resume |
 | RESUME / RESTART / END | Pause card, shown while paused |
-| RESULTS / HISTORY | Header buttons for the latest results and earlier sessions, shown between sessions |
+| LAST RESULTS / HISTORY | Start menu buttons for the latest results and earlier sessions |
+| INSTRUCTIONS / QUIT | Start menu buttons for the rules and controls, and to close the game |
 | F2 | Show or hide the network panel |
 | Alt + Enter | Toggle fullscreen |
 
@@ -99,8 +100,10 @@ A session ends when the shooter ends it, when the 60 seconds run out, or when th
 
 The screen only offers what applies at each moment:
 
-- **Before a session** a briefing card shows the shooter, the rules and the controls, with a **START** button. The
-  rifle is carried lowered and can't be aimed or scoped until the session starts.
+- **Before a session** a start menu shows the shooter and the rules, with **START**, **LAST RESULTS** (after a
+  session), **HISTORY** (once a session is saved), **INSTRUCTIONS** and **QUIT**. INSTRUCTIONS explains the rules,
+  controls and review screens; BACK or Esc returns to the menu. The rifle is carried lowered and can't be aimed or
+  scoped until the session starts.
 - **While running** the control bar offers PAUSE, RESTART and END.
 - **While paused** the range is dimmed and a pause card shows the time left, shots and score, with RESUME, RESTART
   and END. The rifle is held still and the scope is lowered.
@@ -108,7 +111,8 @@ The screen only offers what applies at each moment:
   status, while the last bullet lands and the session is saved (about 1.5 s). The results then open; click or press
   Space to open them straight away.
 
-The dashboard always shows time remaining, shots fired out of 10, score, the last shot and the session status.
+During a session the dashboard shows time remaining, shots fired out of 10, score, the last shot and the session
+status (RUNNING, PAUSED, COMPLETE). On the start menu these are hidden, since the menu shows the rules instead.
 Shots are only recorded while a session is running: not before **Start**, while paused, after the end or after
 the 10th shot.
 
@@ -129,6 +133,9 @@ The target is a 1 m circle with five rings, each 10 cm wide:
 - A shot outside the rings is a miss and scores 0. A shot that lands on the backing board stops there; a shot that
   passes beside the board continues to the backstop, a side wall or the floor.
 - The rings, points, time limit and shot limit are set in `Assets/PrecisionRange/Settings/RangeConfiguration.asset`.
+- Breathing sway is set there too, under **Aim Sway**: about 6 cm of drift from the hip and 3 cm through the scope at
+  10 m, about 0.6 cm while holding breath. A breath can be held for 3.5 s; running out makes the aim shakier for
+  3.5 s while the shooter recovers.
 
 ---
 
@@ -136,7 +143,7 @@ The target is a 1 m circle with five rings, each 10 cm wide:
 
 ### Results screen
 
-Opens after each session, or later from **RESULTS** / **HISTORY**. It shows:
+Opens after each session, or later from **LAST RESULTS** / **HISTORY** on the start menu. It shows:
 
 - Total score, shots, hits and misses, and hit percentage.
 - A **score check** (`10 + 8 + 0 + ... = 18`), so the total can be verified against the individual shots.
@@ -144,7 +151,7 @@ Opens after each session, or later from **RESULTS** / **HISTORY**. It shows:
 - A **shot table**: time, ring, result, points, impact position and distance from the centre.
 - **Statistics**: average per shot, mean point of impact, extreme spread, mean radius, best shot, shot interval and
   shots per ring.
-- **Flight paths** of every shot from the side and from above, measured from the target centre, with the board and its rings drawn at the target distance. Misses that pass the board continue to the back wall. The caption gives the average rise above the line of fire.
+- **Flight paths** of every shot from the side and from above, measured from the target centre, with the board and its rings drawn at the target distance. Misses that pass the board continue to the back wall. Hits are orange and misses grey, each numbered in firing order; the caption gives the average rise above the line of fire.
 - The local save and database status.
 
 **HISTORY** lists every saved session, newest first. Selecting one opens its results, from where it can be
@@ -204,13 +211,17 @@ Install **MySQL Community Server 8.4 LTS** (free) from <https://dev.mysql.com/do
 
 ### 2. Create the database and the game's account
 
-Open PowerShell in the project folder and start the MySQL client:
+Open PowerShell, go to the project folder (the one with this README), and start the MySQL client with the root
+password chosen during setup:
 
 ```powershell
+cd "C:\path\to\PrecisionRange"
 & "C:\Program Files\MySQL\MySQL Server 8.4\bin\mysql.exe" -u root -p
 ```
 
-At the `mysql>` prompt, create the tables and an account for the game, using a password of your own:
+The prompt changes to `mysql>`. Type these lines one at a time, pressing Enter after each, and replace
+`your-password` with a password of your own for the game's account. If you are reading this file as plain
+text, leave out the ```` ```sql ```` and ```` ``` ```` lines around the commands.
 
 ```sql
 SOURCE Database/schema.sql
@@ -219,13 +230,16 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON precision_range.* TO 'precision_range'@'
 exit
 ```
 
-The same account statements are in `Database/create_user.sql`. `schema.sql` can be run again safely; it never drops
+If `SOURCE` says it failed to open the file, the client was started from another folder: type `exit`, `cd` to the
+project folder and start it again. If the account already exists, `CREATE USER` reports an error that can be
+ignored. The same account statements are in `Database/create_user.sql`. `schema.sql` can be run again safely; it never drops
 data.
 
 ### 3. Point the game at the database
 
 Run the game once. It creates `database.json` in the data folder (see [Data files](#data-files)) with the database
-switched off. Edit it:
+switched off. Open that file in a text editor (this is a file, not something to type at the `mysql>` prompt), change
+it to the following with the password from step 2, and save it:
 
 ```json
 {

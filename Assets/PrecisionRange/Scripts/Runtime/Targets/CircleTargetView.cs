@@ -29,10 +29,10 @@ namespace PrecisionRange.Targets
         [SerializeField] private Color[] _zoneColors =
         {
             UiPalette.Accent,
-            new Color32(0xEE, 0xEF, 0xF0, 0xFF),
-            new Color32(0xD5, 0xD9, 0xDD, 0xFF),
-            new Color32(0xBC, 0xC2, 0xC8, 0xFF),
-            new Color32(0xA3, 0xAB, 0xB3, 0xFF),
+            new Color32(0xEE, 0xEE, 0xEE, 0xFF),
+            new Color32(0xD6, 0xD6, 0xD6, 0xFF),
+            new Color32(0xBE, 0xBE, 0xBE, 0xFF),
+            new Color32(0xA6, 0xA6, 0xA6, 0xFF),
         };
 
         [SerializeField] private Color _ringLineColor = UiPalette.Charcoal;

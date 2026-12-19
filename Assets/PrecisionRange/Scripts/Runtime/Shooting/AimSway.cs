@@ -7,26 +7,26 @@ namespace PrecisionRange.Shooting
     [Serializable]
     public sealed class AimSwaySettings
     {
-        [Tooltip("Largest drift of the aim from the hip, in degrees. 0.12° is about 2 cm at 10 m. Set 0 for perfectly steady aim.")]
-        [SerializeField, Min(0f)] private float _hipDegrees = 0.12f;
+        [Tooltip("Largest drift of the aim from the hip, in degrees. 0.35° is about 6 cm at 10 m. Set 0 for perfectly steady aim.")]
+        [SerializeField, Min(0f)] private float _hipDegrees = 0.35f;
 
         [Tooltip("Drift through the scope as a share of the hip drift; a shouldered rifle is steadier.")]
         [SerializeField, Range(0f, 1f)] private float _scopedFactor = 0.5f;
 
         [Tooltip("Drift while holding breath as a share of normal drift.")]
-        [SerializeField, Range(0f, 1f)] private float _holdBreathFactor = 0.12f;
+        [SerializeField, Range(0f, 1f)] private float _holdBreathFactor = 0.2f;
 
         [Tooltip("Breaths per second (one breath = one full figure-of-eight).")]
-        [SerializeField, Min(0.01f)] private float _breathsPerSecond = 0.22f;
+        [SerializeField, Min(0.01f)] private float _breathsPerSecond = 0.25f;
 
         [Tooltip("How long a breath can be held before it is released automatically.")]
-        [SerializeField, Min(0.5f)] private float _holdBreathSeconds = 5f;
+        [SerializeField, Min(0.5f)] private float _holdBreathSeconds = 3.5f;
 
         [Tooltip("After running out of breath, how long the shooter needs to recover; sway is larger meanwhile.")]
-        [SerializeField, Min(0f)] private float _recoverySeconds = 3f;
+        [SerializeField, Min(0f)] private float _recoverySeconds = 3.5f;
 
         [Tooltip("Sway multiplier while recovering from a held breath.")]
-        [SerializeField, Min(1f)] private float _recoveryFactor = 1.6f;
+        [SerializeField, Min(1f)] private float _recoveryFactor = 1.8f;
 
         public float HipDegrees => _hipDegrees;
 

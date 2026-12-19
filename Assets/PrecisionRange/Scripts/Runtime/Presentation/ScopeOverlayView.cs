@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,12 +18,23 @@ namespace PrecisionRange.Presentation
         [SerializeField, Range(0.2f, 0.5f)] private float _lensRadius = 0.46f;
         [SerializeField] private Color _reticleColor = new Color(0.05f, 0.05f, 0.05f, 1f);
 
+        [Header("Breath")]
+        [SerializeField] private GameObject _breathMeter;
+        [SerializeField] private Image _breathFill;
+        [SerializeField] private TMP_Text _breathLabel;
+        [SerializeField] private Color _breathReadyColor = UiPalette.TextMuted;
+        [SerializeField] private Color _breathHoldingColor = UiPalette.Accent;
+        [SerializeField] private Color _breathRecoveringColor = UiPalette.Danger;
+
+        private int _shownBreathState = -1;
+
         private RawImage _image;
         private Texture2D _texture;
         private int _builtForWidth;
         private int _builtForHeight;
 
-        public void SetVisible(bool visible)
+        /// <param name="showBreath">False in replay, where there is no breath to manage.</param>
+        public void SetVisible(bool visible, bool showBreath = true)
         {
             if (visible)
             {
@@ -30,6 +42,36 @@ namespace PrecisionRange.Presentation
             }
 
             _image.enabled = visible;
+            bool meter = visible && showBreath;
+            if (_breathMeter != null && _breathMeter.activeSelf != meter)
+            {
+                _breathMeter.SetActive(meter);
+            }
+        }
+
+        /// <summary>Breath left (1 = full), drained while holding and refilled while breathing or recovering.</summary>
+        public void SetBreath(float remaining, bool holding, bool recovering)
+        {
+            if (_breathMeter == null)
+            {
+                return;
+            }
+
+            // The bar is resized rather than image-filled, so it drains without needing a sprite.
+            RectTransform fill = _breathFill.rectTransform;
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = new Vector2(1f, Mathf.Clamp01(remaining));
+            fill.offsetMin = Vector2.zero;
+            fill.offsetMax = Vector2.zero;
+            int state = recovering ? 2 : holding ? 1 : 0;
+            if (state == _shownBreathState)
+            {
+                return;
+            }
+
+            _shownBreathState = state;
+            _breathFill.color = state == 2 ? _breathRecoveringColor : state == 1 ? _breathHoldingColor : _breathReadyColor;
+            _breathLabel.text = state == 2 ? "OUT OF BREATH" : state == 1 ? "HOLDING" : "<b>SHIFT</b>  HOLD BREATH";
         }
 
         private void Awake()
@@ -37,6 +79,10 @@ namespace PrecisionRange.Presentation
             _image = GetComponent<RawImage>();
             _image.raycastTarget = false;
             _image.enabled = false;
+            if (_breathMeter != null)
+            {
+                _breathMeter.SetActive(false);
+            }
 
             // Build up front so raising the scope for the first time doesn't stall a frame.
             RebuildIfScreenChanged();

@@ -75,7 +75,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -212,7 +212,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -349,7 +349,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -486,7 +486,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -623,7 +623,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -772,7 +772,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.22745098, g: 0.25490198, b: 0.28627452, a: 0.35}
+  m_Color: {r: 0.21176471, g: 0.2, b: 0.18431373, a: 0.35}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -809,8 +809,8 @@ MonoBehaviour:
   _points: {fileID: 183732329832834440}
   _position: {fileID: 5984656486980816329}
   _distance: {fileID: 730433667113371401}
-  _rowColor: {r: 0.22745098, g: 0.25490198, b: 0.28627452, a: 0.35}
-  _alternateRowColor: {r: 0.22745098, g: 0.25490198, b: 0.28627452, a: 0.6}
+  _rowColor: {r: 0.21176471, g: 0.2, b: 0.18431373, a: 0.35}
+  _alternateRowColor: {r: 0.21176471, g: 0.2, b: 0.18431373, a: 0.6}
 --- !u!1 &8486186459132040703
 GameObject:
   m_ObjectHideFlags: 0
@@ -886,7 +886,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -1023,7 +1023,7 @@ MonoBehaviour:
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 0.9019608, g: 0.9098039, b: 0.91764706, a: 1}
+  m_fontColor: {r: 0.92941177, g: 0.9098039, b: 0.88235295, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:

@@ -284,7 +284,7 @@ namespace PrecisionRange.App
             cameraRig.SetScope(scopedShot != null, direction);
 
             bool lookingThroughScope = cameraRig.IsScoped && _cameraView == ReplayCameraView.Shooter;
-            _views.ScopeOverlay.SetVisible(lookingThroughScope);
+            _views.ScopeOverlay.SetVisible(lookingThroughScope, false);
             _views.Rifle.SetModelVisible(!lookingThroughScope);
             _views.Rifle.SetAimDownSights(cameraRig.ScopeBlend);
         }

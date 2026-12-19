@@ -49,6 +49,7 @@ namespace PrecisionRange.Presentation
 
         private bool _resultsAvailable;
         private bool _historyAvailable;
+        private bool _menuShown;
 
         [Header("Hints")]
         [SerializeField] private GameObject _controlsHint;
@@ -132,12 +133,27 @@ namespace PrecisionRange.Presentation
             _canvasGroup.interactable = visible;
         }
 
-        /// <summary>Hides the time, shots and score panel while the briefing card is up.</summary>
-        public void SetSessionCardVisible(bool visible)
+        /// <summary>
+        /// While the start menu is up it holds RESULTS and HISTORY itself, so the header copies, the status badge
+        /// and the time, shots and score panel are hidden.
+        /// </summary>
+        public void SetMenuShown(bool shown)
         {
-            if (_sessionCard != null && _sessionCard.activeSelf != visible)
+            if (_sessionCard != null && _sessionCard.activeSelf == shown)
             {
-                _sessionCard.SetActive(visible);
+                _sessionCard.SetActive(!shown);
+            }
+
+            if (_menuShown != shown)
+            {
+                _menuShown = shown;
+                ApplyReviewButtons();
+
+                // The menu's own title already says READY, so the header badge only shows during and after a session.
+                if (_statusBackground != null)
+                {
+                    _statusBackground.gameObject.SetActive(!shown);
+                }
             }
         }
 
@@ -161,8 +177,8 @@ namespace PrecisionRange.Presentation
             bool betweenSessions = _shownState == SessionState.Idle || _shownState == SessionState.Completed;
             _resultsButton.interactable = true;
             _historyButton.interactable = true;
-            SetShown(_resultsButton, betweenSessions && _resultsAvailable);
-            SetShown(_historyButton, betweenSessions && _historyAvailable);
+            SetShown(_resultsButton, betweenSessions && !_menuShown && _resultsAvailable);
+            SetShown(_historyButton, betweenSessions && !_menuShown && _historyAvailable);
         }
 
         public void Render(SessionState state, double remainingSeconds, double timeLimitSeconds, int shotCount, int maxShots, int score)

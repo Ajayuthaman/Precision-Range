@@ -40,7 +40,7 @@ namespace PrecisionRange.Presentation
         [SerializeField] private ViewParts _top = new ViewParts();
         [SerializeField] private TMP_Text _caption;
         [SerializeField] private Color _hitLineColor = UiPalette.Accent;
-        [SerializeField] private Color _missLineColor = UiPalette.Danger;
+        [SerializeField] private Color _missLineColor = UiPalette.TextMuted;
         [SerializeField] private Color _axisColor = UiPalette.WithAlpha(UiPalette.TextMuted, 0.6f);
         [SerializeField] private Color _boardColor = UiPalette.SlateLight;
         [SerializeField] private Color _innerRingColor = UiPalette.Text;
@@ -116,7 +116,7 @@ namespace PrecisionRange.Presentation
 
             SetCaption(string.Format(
                 CultureInfo.InvariantCulture,
-                "Teal = hit, red = miss, numbered in firing order. Average rise above the line of fire {0}.",
+                "Orange = hit, grey = miss, numbered in firing order. Average rise above the line of fire {0}.",
                 AnalysisText.Millimetres(peakSum / shots.Count)));
         }
 

@@ -30,6 +30,15 @@ namespace PrecisionRange.Presentation
         [SerializeField] private TMP_Text _briefingSubtitle;
         [SerializeField] private TMP_Text _briefingRules;
         [SerializeField] private Button _startButton;
+        [SerializeField] private Button _menuResultsButton;
+        [SerializeField] private Button _menuHistoryButton;
+        [SerializeField] private Button _instructionsButton;
+        [SerializeField] private Button _quitButton;
+
+        [Header("Instructions")]
+        [SerializeField] private GameObject _instructionsCard;
+        [SerializeField] private TMP_Text _instructionsText;
+        [SerializeField] private Button _instructionsBackButton;
 
         [Header("Pause")]
         [SerializeField] private GameObject _pauseCard;
@@ -60,7 +69,17 @@ namespace PrecisionRange.Presentation
         /// <summary>The shooter wants the results now rather than after the short pause.</summary>
         public event Action ResultsRequested;
 
+        /// <summary>RESULTS on the start menu: the last session's results.</summary>
+        public event Action LastResultsRequested;
+
+        public event Action HistoryRequested;
+
+        public event Action QuitRequested;
+
         public SessionCard Shown { get; private set; } = SessionCard.None;
+
+        /// <summary>True while the instructions replace the start menu.</summary>
+        public bool InstructionsOpen => _instructionsCard != null && _instructionsCard.activeSelf;
 
         public void ShowBriefing(string title, string subtitle, string rules)
         {
@@ -68,6 +87,30 @@ namespace PrecisionRange.Presentation
             _briefingSubtitle.text = subtitle;
             _briefingRules.text = rules;
             Show(SessionCard.Briefing, _briefingDim);
+        }
+
+        /// <summary>Shows RESULTS and HISTORY on the start menu only when they have something to open.</summary>
+        public void SetMenuOptions(bool resultsAvailable, bool historyAvailable)
+        {
+            SetActive(_menuResultsButton, resultsAvailable);
+            SetActive(_menuHistoryButton, historyAvailable);
+        }
+
+        public void SetInstructions(string text)
+        {
+            if (_instructionsText != null)
+            {
+                _instructionsText.text = text;
+            }
+        }
+
+        public void CloseInstructions()
+        {
+            if (InstructionsOpen)
+            {
+                _instructionsCard.SetActive(false);
+                _briefingCard.SetActive(Shown == SessionCard.Briefing);
+            }
         }
 
         public void ShowPause(string stats)
@@ -102,6 +145,11 @@ namespace PrecisionRange.Presentation
         private void Show(SessionCard card, float dim)
         {
             Shown = card;
+            if (_instructionsCard != null)
+            {
+                _instructionsCard.SetActive(false);
+            }
+
             _briefingCard.SetActive(card == SessionCard.Briefing);
             _pauseCard.SetActive(card == SessionCard.Pause);
             _completionCard.SetActive(card == SessionCard.Completion);
@@ -121,6 +169,11 @@ namespace PrecisionRange.Presentation
             _endButton.onClick.AddListener(OnEnd);
             _resultsButton.onClick.AddListener(OnResults);
             _dimButton.onClick.AddListener(OnDimClicked);
+            AddListener(_menuResultsButton, OnLastResults);
+            AddListener(_menuHistoryButton, OnHistory);
+            AddListener(_instructionsButton, OnInstructions);
+            AddListener(_quitButton, OnQuit);
+            AddListener(_instructionsBackButton, CloseInstructions);
         }
 
         private void OnDisable()
@@ -131,6 +184,51 @@ namespace PrecisionRange.Presentation
             _endButton.onClick.RemoveListener(OnEnd);
             _resultsButton.onClick.RemoveListener(OnResults);
             _dimButton.onClick.RemoveListener(OnDimClicked);
+            RemoveListener(_menuResultsButton, OnLastResults);
+            RemoveListener(_menuHistoryButton, OnHistory);
+            RemoveListener(_instructionsButton, OnInstructions);
+            RemoveListener(_quitButton, OnQuit);
+            RemoveListener(_instructionsBackButton, CloseInstructions);
+        }
+
+        // Cards saved before the menu buttons existed simply don't have them.
+        private static void AddListener(Button button, UnityEngine.Events.UnityAction action)
+        {
+            if (button != null)
+            {
+                button.onClick.AddListener(action);
+            }
+        }
+
+        private static void RemoveListener(Button button, UnityEngine.Events.UnityAction action)
+        {
+            if (button != null)
+            {
+                button.onClick.RemoveListener(action);
+            }
+        }
+
+        private static void SetActive(Component component, bool active)
+        {
+            if (component != null && component.gameObject.activeSelf != active)
+            {
+                component.gameObject.SetActive(active);
+            }
+        }
+
+        private void OnLastResults() => LastResultsRequested?.Invoke();
+
+        private void OnHistory() => HistoryRequested?.Invoke();
+
+        private void OnQuit() => QuitRequested?.Invoke();
+
+        private void OnInstructions()
+        {
+            if (_instructionsCard != null)
+            {
+                _briefingCard.SetActive(false);
+                _instructionsCard.SetActive(true);
+            }
         }
 
         private void OnStart() => StartRequested?.Invoke();

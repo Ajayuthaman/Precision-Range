@@ -141,14 +141,14 @@ namespace PrecisionRange.Reporting
 
             var svg = new StringBuilder(4096);
             svg.Append(string.Format(Invariant, "<svg class=\"plot\" viewBox=\"0 0 {0:0} {0:0}\" width=\"{0:0}\" height=\"{0:0}\" role=\"img\" aria-label=\"Target plot\">\n", PlotSizePx));
-            svg.Append(string.Format(Invariant, "<rect width=\"{0:0}\" height=\"{0:0}\" fill=\"#f4f6f7\"/>\n", PlotSizePx));
+            svg.Append(string.Format(Invariant, "<rect width=\"{0:0}\" height=\"{0:0}\" fill=\"#f6f3ee\"/>\n", PlotSizePx));
 
             // Rings from the outside in, alternating shades, each labelled with its points.
-            string[] fills = { "#ffffff", "#e8eced", "#d3dadc", "#bcc6c9", "#a4b2b6" };
+            string[] fills = { "#ffffff", "#efe9e1", "#ddd4c8", "#c8bdae", "#b3a694" };
             for (int i = report.Zones.Count - 1; i >= 0; i--)
             {
                 ReportZoneRow zone = report.Zones[i];
-                svg.Append(string.Format(Invariant, "<circle cx=\"{0:0.0}\" cy=\"{0:0.0}\" r=\"{1:0.0}\" fill=\"{2}\" stroke=\"#6b7a7f\" stroke-width=\"0.8\"/>\n", centre, zone.OuterRadiusCm * scale, fills[i % fills.Length]));
+                svg.Append(string.Format(Invariant, "<circle cx=\"{0:0.0}\" cy=\"{0:0.0}\" r=\"{1:0.0}\" fill=\"{2}\" stroke=\"#7d7366\" stroke-width=\"0.8\"/>\n", centre, zone.OuterRadiusCm * scale, fills[i % fills.Length]));
             }
 
             foreach (ReportZoneRow zone in report.Zones)
@@ -192,9 +192,9 @@ namespace PrecisionRange.Reporting
         private static string E(string text) => WebUtility.HtmlEncode(text ?? string.Empty);
 
         private const string Styles = @"
-:root { --ink:#1d2a2e; --muted:#5f6f74; --line:#d5dcde; --accent:#2fa4a0; --danger:#c8504a; }
+:root { --ink:#2a2520; --muted:#6f665b; --line:#ddd5ca; --accent:#e8772e; --danger:#b5473a; }
 * { box-sizing:border-box; }
-body { margin:0; background:#e9eef0; color:var(--ink); font:13px/1.45 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+body { margin:0; background:#efebe5; color:var(--ink); font:13px/1.45 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
 .toolbar { max-width:210mm; margin:16px auto 0; text-align:right; }
 .toolbar button { font:inherit; font-weight:600; padding:8px 16px; border:0; border-radius:6px; background:var(--accent); color:#fff; cursor:pointer; }
 main { max-width:210mm; margin:12px auto 32px; padding:14mm 14mm 10mm; background:#fff; box-shadow:0 2px 12px rgba(0,0,0,.12); }
@@ -219,9 +219,9 @@ table { border-collapse:collapse; width:100%; }
 .grid .num { text-align:right; font-variant-numeric:tabular-nums; }
 .grid tfoot td { font-weight:700; border-bottom:0; border-top:1.5px solid var(--ink); }
 .grid tr.miss td { color:var(--danger); }
-.plot .ring { font-size:9px; fill:#4d5c61; text-anchor:middle; }
-.plot .axis { stroke:#8a989c; stroke-width:.6; stroke-dasharray:3 3; }
-.plot .mpi { stroke:#1d2a2e; stroke-width:1.6; fill:none; }
+.plot .ring { font-size:9px; fill:#5d554b; text-anchor:middle; }
+.plot .axis { stroke:#9a9083; stroke-width:.6; stroke-dasharray:3 3; }
+.plot .mpi { stroke:#2a2520; stroke-width:1.6; fill:none; }
 .plot g circle { stroke:#fff; stroke-width:1.2; }
 .plot g text { font-size:9px; font-weight:700; fill:#fff; text-anchor:middle; }
 .plot .hit circle { fill:var(--accent); }

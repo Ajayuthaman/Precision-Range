@@ -188,6 +188,10 @@ namespace PrecisionRange.App
             _views.Rifle.SetAimDownSights(shouldered);
             _views.Rifle.SetModelVisible(!scoped);
             _views.ScopeOverlay.SetVisible(scoped);
+            if (scoped)
+            {
+                _views.ScopeOverlay.SetBreath(_aimSway.BreathRemaining, _aimSway.IsHoldingBreath, _aimSway.IsRecovering);
+            }
 
             Rect screen = cameraRig.Camera.pixelRect;
             Vector2 aimViewport = cameraRig.GetAimViewport(pointer.Viewport, sway);
