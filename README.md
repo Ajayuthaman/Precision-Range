@@ -357,6 +357,9 @@ With the game running, open a command prompt or PowerShell in the project folder
 powershell -ExecutionPolicy Bypass -File .\Tools\Send-UdpMessage.ps1 "PR1;PING"
 powershell -ExecutionPolicy Bypass -File .\Tools\Send-UdpMessage.ps1 "PR1;NOTE;wind picking up" -Port 5007
 
+# Type commands yourself: start, pause, resume, end, ping, note <text>, port <number>, quit
+powershell -ExecutionPolicy Bypass -File .\Tools\Send-UdpMessage.ps1 -Interactive
+
 # Scripted session across all three ports: ping, start, note, pause, resume, two malformed messages, end
 powershell -ExecutionPolicy Bypass -File .\Tools\Send-UdpMessage.ps1 -Demo
 

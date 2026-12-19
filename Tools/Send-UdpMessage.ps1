@@ -20,6 +20,11 @@
     message, and end.
 
 .EXAMPLE
+    .\Send-UdpMessage.ps1 -Interactive
+    Type commands one at a time: start, pause, resume, end, ping, note <text>, port <number>, or any raw
+    PR1 message. Type quit to stop.
+
+.EXAMPLE
     .\Send-UdpMessage.ps1 -Flood 3000
     Sends 3000 PINGs spread over all ports as fast as possible, to show the game keeps running (press F2
     in the game to watch the counters and frame time).
@@ -30,10 +35,14 @@ param(
     [string] $Message = 'PR1;PING',
 
     [Parameter(ParameterSetName = 'Single')]
+    [Parameter(ParameterSetName = 'Interactive')]
     [int] $Port = 5005,
 
     [Parameter(ParameterSetName = 'Demo', Mandatory = $true)]
     [switch] $Demo,
+
+    [Parameter(ParameterSetName = 'Interactive', Mandatory = $true)]
+    [switch] $Interactive,
 
     [Parameter(ParameterSetName = 'Flood', Mandatory = $true)]
     [ValidateRange(1, 100000)]
@@ -95,6 +104,47 @@ try {
             foreach ($step in $steps) {
                 Send-One $step.Text $step.Port
                 Start-Sleep -Milliseconds ([int] ($step.Pause * 1000))
+            }
+        }
+
+        'Interactive' {
+            Write-Host "Sending to $Address port $Port. Commands: start, pause, resume, end, ping, note <text>, port <number>, quit."
+            while ($true) {
+                $line = Read-Host ("[{0}]" -f $Port)
+                if ($null -eq $line) {
+                    break
+                }
+
+                $line = $line.Trim()
+                if ($line -eq '') {
+                    continue
+                }
+
+                $words = $line -split '\s+', 2
+                $command = $words[0].ToLowerInvariant()
+                if ($command -eq 'quit' -or $command -eq 'exit') {
+                    break
+                }
+
+                if ($command -eq 'port') {
+                    $newPort = 0
+                    if ($words.Count -eq 2 -and [int]::TryParse($words[1], [ref] $newPort) -and $newPort -ge 1 -and $newPort -le 65535) {
+                        $Port = $newPort
+                    }
+                    else {
+                        Write-Host 'Usage: port <number>, for example port 5006' -ForegroundColor Yellow
+                    }
+
+                    continue
+                }
+
+                $text = switch ($command) {
+                    'note' { if ($words.Count -eq 2) { "PR1;NOTE;$($words[1])" } else { 'PR1;NOTE' } }
+                    { $_ -in 'start', 'pause', 'resume', 'end', 'ping' } { "PR1;$($command.ToUpperInvariant())" }
+                    default { $line }
+                }
+
+                Send-One $text $Port
             }
         }
 
