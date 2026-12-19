@@ -4901,9 +4901,9 @@ MonoBehaviour:
   _loweredOffset: {x: 0.03, y: -0.07, z: -0.05}
   _loweredAngles: {x: 28, y: -14, z: 10}
   _lowerSharpness: 6
-  _gunshotClip: {fileID: 0}
-  _boltOpenClip: {fileID: 0}
-  _boltCloseClip: {fileID: 0}
+  _gunshotClip: {fileID: 8300000, guid: 719d610d4b98630448644f2cf5706594, type: 3}
+  _boltOpenClip: {fileID: 8300000, guid: e44d9a94b7be9964f96475912f2003d2, type: 3}
+  _boltCloseClip: {fileID: 8300000, guid: ed91574235de7604b813813ab0455003, type: 3}
 --- !u!82 &1952610359
 AudioSource:
   m_ObjectHideFlags: 0

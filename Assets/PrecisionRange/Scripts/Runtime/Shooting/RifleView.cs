@@ -77,6 +77,7 @@ namespace PrecisionRange.Shooting
 
         [Header("Sound Overrides")]
         [SerializeField] private AudioClip _gunshotClip;
+        [Tooltip("Played when the bolt opens. A clip with the whole open-and-close cycle can go here; leave Bolt Close Clip empty or set to the same clip.")]
         [SerializeField] private AudioClip _boltOpenClip;
         [SerializeField] private AudioClip _boltCloseClip;
 
@@ -109,6 +110,9 @@ namespace PrecisionRange.Shooting
         private AudioClip _gunshot;
         private AudioClip _boltOpen;
         private AudioClip _boltClose;
+
+        // A recorded close clip starts with the bolt going forward; the generated one is just the final click.
+        private bool _closeClipStartsWithStroke;
 
         public Transform Muzzle => _muzzle;
 
@@ -191,7 +195,10 @@ namespace PrecisionRange.Shooting
 
             _gunshot = _gunshotClip != null ? _gunshotClip : GunshotSound.Create();
             _boltOpen = _boltOpenClip != null ? _boltOpenClip : BoltSound.CreateOpen();
-            _boltClose = _boltCloseClip != null ? _boltCloseClip : BoltSound.CreateClose();
+            // One clip covering the whole cycle plays once, at the opening.
+            bool singleCycleClip = _boltOpenClip != null && (_boltCloseClip == null || _boltCloseClip == _boltOpenClip);
+            _boltClose = singleCycleClip ? null : _boltCloseClip != null ? _boltCloseClip : BoltSound.CreateClose();
+            _closeClipStartsWithStroke = _boltCloseClip != null;
 
             // Ejected cases fly in world space, so they must not be children of the moving rifle.
             _shellContainer = new GameObject("Ejected Cases").transform;
@@ -299,6 +306,10 @@ namespace PrecisionRange.Shooting
                     {
                         EjectCase();
                         EnterBoltPhase(BoltPhase.Closing);
+                        if (_boltClose != null && _closeClipStartsWithStroke)
+                        {
+                            _audioSource.PlayOneShot(_boltClose, _boltVolume);
+                        }
                     }
 
                     break;
@@ -316,7 +327,11 @@ namespace PrecisionRange.Shooting
                     PoseBolt(1f - Progress(_boltLiftSeconds), 0f);
                     if (_boltPhaseTime >= _boltLiftSeconds)
                     {
-                        _audioSource.PlayOneShot(_boltClose, _boltVolume);
+                        if (_boltClose != null && !_closeClipStartsWithStroke)
+                        {
+                            _audioSource.PlayOneShot(_boltClose, _boltVolume);
+                        }
+
                         PoseBolt(0f, 0f);
                         EnterBoltPhase(BoltPhase.Ready);
                     }
