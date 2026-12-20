@@ -9,6 +9,10 @@ exportable report. Results are saved to MySQL, and the session can be controlled
 - Mono scripting backend, .NET Standard 2.1
 - Input System package (mouse and keyboard)
 
+- **Walkthrough video:** [Google Drive](https://drive.google.com/file/d/1RcNiRAJLi2x270WBPZ55pyv5biur8l4W/view?usp=sharing)
+- **Windows build:** [Google Drive](https://drive.google.com/file/d/1dBFUBpotLLbreMj3yn_PvDUCzacjjX5v/view?usp=sharing)
+  (unzip and run `Precision Range.exe`)
+
 ---
 
 ## Contents
@@ -553,7 +557,7 @@ Open **Window > General > Test Runner** and click **Run All** on each tab.
 3. Run `Precision Range.exe` from that folder.
 
 The build uses the same data folder as the Editor, so `database.json` and `network.json` work for both. A prebuilt
-Windows version is attached to the GitHub release.
+Windows version is linked at the top of this README.
 
 ---
 
